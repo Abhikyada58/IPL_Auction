@@ -1,0 +1,301 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { TeamBadge } from './team-badge'
+import type { AdminPlayer, Match, Performance, PlayerScore, ScoringRule, Standing } from './fantasy'
+
+export async function fantasyRequest<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const response = await fetch('/api/fantasy' + path, {
+    method,
+    ...(method === 'GET' ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+  })
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}))
+    throw new Error(result.error ?? (response.status === 403 ? 'Administrator access required.' : 'Could not load or save the requested data.'))
+  }
+  return response.json()
+}
+
+export function Rules({ rules }: { rules: ScoringRule[] }) {
+  return <details className="fantasy-rules">
+    <summary>Scoring rules</summary>
+    {rules.length ? <table><thead><tr><th scope="col">Performance</th><th scope="col">Points per unit</th></tr></thead>
+      <tbody>{rules.map(rule => <tr key={rule.key}><td>{rule.label}</td><td>{rule.points}</td></tr>)}</tbody></table>
+      : <p>No scoring rules configured.</p>}
+  </details>
+}
+
+export function RoomStandings({ code, revision, myTeam }: { code: string; revision: number; myTeam?: string }) {
+  const [rows, setRows] = useState<Standing[]>([])
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let current = true
+    fantasyRequest<Standing[]>('/leaderboard/' + code).then(data => {
+      if (current) { setRows(data); setError('') }
+    }).catch(err => { if (current) setError(err.message) })
+    return () => { current = false }
+  }, [code, revision])
+  return <section className="panel fantasy-standings">
+    <h2>Room Leaderboard</h2>
+    <p>Points from all purchased players in published matches.</p>
+    {error && <p role="alert">{error}</p>}
+    {rows.length === 0 && !error && <p>Rankings appear when franchises join.</p>}
+    {rows.map(row => <details key={row.team} open={row.team === myTeam || undefined}>
+      <summary className="leaderboard-row">
+        <span className="leaderboard-rank">{row.rank === 1 && row.total > 0 && <span aria-label="First place trophy">🏆 </span>}#{row.rank}</span>
+        <TeamBadge team={row.team}/>
+        {row.team === myTeam && <small>Your franchise</small>}
+        <span className="rank-movement" data-direction={Math.sign(row.movement ?? 0)}
+          aria-label={row.movement ? `Rank ${row.movement > 0 ? 'up' : 'down'} ${Math.abs(row.movement)} after the latest match` : 'Rank unchanged'}>
+          {row.movement ? (row.movement > 0 ? '↑' : '↓') + Math.abs(row.movement) : '—'}
+        </span>
+        <strong>{row.total} <small>PTS</small></strong>
+      </summary>
+      {row.players.length ? <ul>{row.players.map(player => <li key={player.id}>{player.name} · {player.points} pts</li>)}</ul>
+        : <p>No players purchased yet.</p>}
+    </details>)}
+  </section>
+}
+
+type AdminData = {
+  players: AdminPlayer[]; rules: ScoringRule[]; matches: Match[]
+  metrics: { accounts: number; rooms: number; live: number; completed: number }
+}
+type MatchDraft = Omit<Match, 'id' | 'revision'> & Partial<Pick<Match, 'id' | 'revision'>>
+const blankPlayer = { name: '', role: '', nationality: '', photoUrl: '', base: 20, active: true }
+const emptyMatch = (): MatchDraft => ({ title: '', playedOn: '', published: false, performances: [] })
+
+export function AdminPanel() {
+  const [data, setData] = useState<AdminData>()
+  const [rules, setRules] = useState<ScoringRule[]>([])
+  const [player, setPlayer] = useState<Omit<AdminPlayer, 'id'> & { id?: string }>(blankPlayer)
+  const [match, setMatch] = useState<MatchDraft>(emptyMatch)
+  const [tab, setTab] = useState<'players' | 'matches' | 'rules' | 'scores'>('players')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [filter, setFilter] = useState('')
+  const [nextPlayer, setNextPlayer] = useState('')
+
+  async function load() {
+    const result = await fantasyRequest<AdminData>('/admin')
+    setData(result)
+    return result
+  }
+
+  useEffect(() => {
+    void load().then(result => setRules(result.rules)).catch(err => setError(err.message))
+  }, [])
+
+  async function save(task: () => Promise<void>, message: string) {
+    setPending(true)
+    setNotice('')
+    setError('')
+    try { await task(); setNotice(message) }
+    catch (err) { setError(err instanceof Error ? err.message : 'The change could not be saved.') }
+    finally { setPending(false) }
+  }
+
+  function savePlayer(event: FormEvent) {
+    event.preventDefault()
+    void save(async () => {
+      await fantasyRequest('/admin/players' + (player.id ? '/' + player.id : ''), player.id ? 'PUT' : 'POST', player)
+      setPlayer(blankPlayer)
+      await load()
+    }, 'Player saved.')
+  }
+
+  function updateStats(playerId: string, key: string, value: string) {
+    setMatch(previous => ({ ...previous, performances: previous.performances.map(row => {
+      if (row.playerId !== playerId) return row
+      const stats = { ...row.stats }
+      if (value === '') delete stats[key]
+      else stats[key] = Number(value)
+      return { ...row, stats }
+    }) }))
+  }
+
+  function saveMatch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
+    const published = submitter?.value === 'publish'
+    void save(async () => {
+      const { id } = await fantasyRequest<{ id: string }>('/admin/matches', 'PUT', { ...match, published })
+      const result = await load()
+      const saved = result.matches.find(item => item.id === id)
+      if (saved) setMatch(saved)
+    }, published ? 'Match published. Rankings updated.' : 'Draft saved.')
+  }
+
+  const updateRule = (index: number, rule: Partial<ScoringRule>) =>
+    setRules(previous => previous.map((value, i) => i === index ? { ...value, ...rule } : value))
+
+  const editColumns = [...(data?.rules ?? [])]
+  const extraKeys = new Set(match.performances.flatMap(row => Object.keys(row.stats)))
+  for (const rule of editColumns) extraKeys.delete(rule.key)
+  for (const key of extraKeys) editColumns.push({ key, label: key, points: 0 })
+  const available = data?.players.filter(item => !match.performances.some(row => row.playerId === item.id)) ?? []
+
+  return <section className="fantasy-admin">
+    <h1>Admin Panel</h1>
+    <nav aria-label="Admin sections">
+      <button aria-pressed={tab === 'players'} onClick={() => setTab('players')}>Auction players</button>
+      <button aria-pressed={tab === 'matches'} onClick={() => setTab('matches')}>Match performance</button>
+      <button aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Player scores</button>
+      <button aria-pressed={tab === 'rules'} onClick={() => setTab('rules')}>Scoring rules</button>
+    </nav>
+    {error && <p className="message" role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {!data && !error && <p>Loading the admin panel…</p>}
+    {data && <dl className="admin-metrics">
+      {Object.entries({ Accounts: data.metrics.accounts, Rooms: data.metrics.rooms,
+        'Live auctions': data.metrics.live, 'Completed auctions': data.metrics.completed,
+        'Active players': data.players.filter(item => item.active).length,
+        'Published matches': data.matches.filter(item => item.published).length }).map(([label, count]) =>
+        <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
+    </dl>}
+
+    {data && tab === 'players' && <div className="grid admin-grid">
+      <div className="panel admin-list">
+        <h2>Player pool</h2>
+        <label>Search players<input value={filter} onChange={e => setFilter(e.target.value)}/></label>
+        {data.players.filter(item => item.name.toLowerCase().includes(filter.toLowerCase())).map(item => <article className="admin-row" key={item.id}>
+          <div><strong>{item.name}</strong><small>{item.role} · ₹{item.base} L · {item.active ? 'In pool' : 'Archived'}</small></div>
+          <button disabled={pending} onClick={() => setPlayer(item)} aria-label={`Edit ${item.name}`}>Edit</button>
+        </article>)}
+      </div>
+      <form onSubmit={savePlayer}>
+        <h2>{player.id ? 'Edit player' : 'Add player'}</h2>
+        <label>Player name<input required maxLength={80} value={player.name} onChange={e => setPlayer({ ...player, name: e.target.value })}/></label>
+        <label>Role<input required maxLength={40} value={player.role} onChange={e => setPlayer({ ...player, role: e.target.value })}/></label>
+        <label>Nationality<input maxLength={70} value={player.nationality ?? ''} onChange={e => setPlayer({ ...player, nationality: e.target.value })}/></label>
+        <label>Player photograph URL<input type="url" maxLength={1024} placeholder="https://" value={player.photoUrl ?? ''} onChange={e => setPlayer({ ...player, photoUrl: e.target.value })}/></label>
+        <label>Base price in lakhs<input required type="number" min={1} max={100000} value={player.base || ''} onChange={e => setPlayer({ ...player, base: Number(e.target.value) })}/></label>
+        {player.id && !data.players.find(item => item.id === player.id)?.active && <label className="admin-checkbox">
+          <input type="checkbox" checked={player.active} onChange={e => setPlayer({ ...player, active: e.target.checked })}/> Return to auction pool
+        </label>}
+        <button className="primary" disabled={pending}>{player.id ? 'Save player' : 'Add player'}</button>
+        {player.id && <button type="button" disabled={pending} onClick={() => setPlayer(blankPlayer)}>New player</button>}
+        {player.id && data.players.find(item => item.id === player.id)?.active && <button type="button" disabled={pending}
+          onClick={() => {
+            if (!confirm(`Remove ${player.name} from future auctions?`)) return
+            void save(async () => {
+              await fantasyRequest('/admin/players/' + player.id, 'DELETE')
+              setPlayer(blankPlayer)
+              await load()
+            }, 'Player removed from future auctions.')
+          }}>Remove player</button>}
+      </form>
+    </div>}
+
+    {data && tab === 'scores' && <PlayerScores matches={data.matches} rules={data.rules}/>}
+
+    {data && tab === 'rules' && <form className="admin-grid" onSubmit={event => {
+      event.preventDefault()
+      void save(async () => {
+        await fantasyRequest('/admin/rules', 'PUT', rules)
+        setRules((await load()).rules)
+      }, 'Scoring rules saved. Rankings recalculated.')
+    }}>
+      <h2>Scoring rules</h2>
+      <p>Use a unique stat key, a display name and points per unit. Changes apply to all published match stats. Keep a stat key the same when renaming its display label to retain its existing data.</p>
+      {rules.map((rule, i) => <div className="admin-rule" key={i}>
+        <label>Stat key<input required pattern="[a-z][a-z0-9_]{0,31}" value={rule.key} onChange={e => updateRule(i, { key: e.target.value })}/></label>
+        <label>Display name<input required maxLength={50} value={rule.label} onChange={e => updateRule(i, { label: e.target.value })}/></label>
+        <label>Points per unit<input required type="number" step=".01" min={-100000} max={100000} value={Number.isNaN(rule.points) ? '' : rule.points}
+          onChange={e => updateRule(i, { points: e.target.valueAsNumber })}/></label>
+        <button type="button" disabled={pending} onClick={() => setRules(rules.filter((_item, index) => index !== i))}>Remove</button>
+      </div>)}
+      <button type="button" disabled={pending || rules.length >= 40} onClick={() => setRules([...rules, { key: '', label: '', points: 0 }])}>Add rule</button>
+      <button className="primary" disabled={pending}>Save scoring rules</button>
+    </form>}
+
+    {data && tab === 'matches' && <form className="admin-grid" onSubmit={saveMatch}>
+      <h2>Match performance</h2>
+      <label>Match<select value={match.id ?? ''} onChange={e => {
+        setMatch(data.matches.find(item => item.id === e.target.value) ?? emptyMatch())
+        setNextPlayer('')
+      }}>
+        <option value="">New match</option>
+        {data.matches.map(item => <option key={item.id} value={item.id}>{item.playedOn} · {item.title} · {item.published ? 'Published' : 'Draft'}</option>)}
+      </select></label>
+      <label>Match name<input required maxLength={100} value={match.title} onChange={e => setMatch({ ...match, title: e.target.value })}/></label>
+      <label>Match date<input required type="date" value={match.playedOn} onChange={e => setMatch({ ...match, playedOn: e.target.value })}/></label>
+      <label>Add a player<select value={nextPlayer} onChange={e => setNextPlayer(e.target.value)}>
+        <option value="">Choose player</option>
+        {available.map(item => <option key={item.id} value={item.id}>{item.name}{!item.active ? ' (archived)' : ''}</option>)}
+      </select></label>
+      <button type="button" disabled={!nextPlayer || pending || match.performances.length >= 80} onClick={() => {
+        const row: Performance = { playerId: nextPlayer, stats: {} }
+        setMatch({ ...match, performances: [...match.performances, row] })
+        setNextPlayer('')
+      }}>Add performance row</button>
+      {match.performances.map(row => <fieldset key={row.playerId}>
+        <legend>{data.players.find(item => item.id === row.playerId)?.name ?? row.playerId}</legend>
+        <div className="admin-stats">{editColumns.map(rule => <label key={rule.key}>{rule.label}
+          <input type="number" min={0} max={100000} value={row.stats[rule.key] ?? ''} onChange={e => updateStats(row.playerId, rule.key, e.target.value)}/>
+        </label>)}</div>
+        <button type="button" disabled={pending} onClick={() => setMatch({
+          ...match, performances: match.performances.filter(item => item.playerId !== row.playerId)
+        })}>Remove performance row</button>
+      </fieldset>)}
+      <div className="controls">
+        {!match.published && <button value="draft" disabled={pending}>Save draft</button>}
+        <button className="primary" value="publish" disabled={pending}>{match.published ? 'Publish corrections' : 'Publish match'}</button>
+      </div>
+    </form>}
+  </section>
+}
+
+function PlayerScores({ matches, rules }: { matches: Match[]; rules: ScoringRule[] }) {
+  const [match, setMatch] = useState('')
+  const [filter, setFilter] = useState('')
+  const [result, setResult] = useState<{ match: string; scores?: PlayerScore[]; error?: string }>()
+  const labels = new Map(rules.map(rule => [rule.key, rule.label]))
+
+  useEffect(() => {
+    let current = true
+    const query = match ? '?match=' + encodeURIComponent(match) : ''
+    fantasyRequest<PlayerScore[]>('/admin/player-scores' + query).then(scores => {
+      if (current) setResult({ match, scores })
+    }).catch((error: Error) => {
+      if (current) setResult({ match, error: error.message })
+    })
+    return () => { current = false }
+  }, [match, matches, rules])
+
+  const current = result?.match === match ? result : undefined
+  const search = filter.trim().toLowerCase()
+  const players = current?.scores?.filter(player => [player.name, player.role].some(value => value.toLowerCase().includes(search)))
+
+  return <section className="panel admin-grid">
+    <h2>Player Scores</h2>
+    <p>Fantasy points use the current scoring rules and published match results.</p>
+    <div className="player-score-filters">
+      <label>Match<select aria-label="Filter by match" value={match} onChange={event => { setResult(undefined); setMatch(event.target.value) }}>
+        <option value="">All published matches</option>
+        {matches.filter(item => item.published).map(item =>
+          <option key={item.id} value={item.id}>{item.title} · {item.playedOn}</option>)}
+      </select></label>
+      <label>Search by player or role<input value={filter} onChange={event => setFilter(event.target.value)}/></label>
+    </div>
+    {current?.error && <p role="alert">{current.error}</p>}
+    {!current && <p role="status">Loading player scores…</p>}
+    {players?.length === 0 && <p>No players match this search.</p>}
+    {players && players.length > 0 && <div className="player-score-table">
+      <table>
+        <thead><tr><th scope="col">Player</th><th scope="col">Points</th><th scope="col">Match records</th><th scope="col">Performance</th></tr></thead>
+        <tbody>{players.map(player => <tr key={player.id}>
+          <th scope="row">{player.name}<small>{player.role}{!player.active && ' · Archived'}</small></th>
+          <td className="player-score-value">{player.points.toLocaleString(undefined, { maximumFractionDigits: 2 })}</td>
+          <td>{player.matches}</td>
+          <td>{Object.keys(player.stats).length ? <details>
+            <summary>View stats for {player.name}</summary>
+            <dl className="player-stats">
+              {Object.entries(player.stats).map(([key, value]) => <div key={key}><dt>{labels.get(key) ?? key.replaceAll('_', ' ')}</dt><dd>{value}</dd></div>)}
+            </dl>
+          </details> : <span>—</span>}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
+  </section>
+}
+
