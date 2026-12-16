@@ -279,7 +279,20 @@ function App() {
           <label>Six-character room code<input id="join-code" maxLength={6} minLength={6} required value={code} onChange={e => setCode(e.target.value.toUpperCase())}/></label>
           <button className="primary" disabled={pending || !ready || name.trim().length < 2}>Join room</button>
         </form>
+  const [home, setHome] = useState(location.hash === "#home")
   const [intent, setIntent] = useState('')
+  useEffect(() => {
+    if (intent !== 'dashboard' || !ready || !session || home) return
+    let current = true
+    send<Room[]>('myTeams', {}).then(teams => {
+      if (!current) return
+      setSaved(teams)
+      setIntent('')
+    }).catch(err => {
+      if (current) setError(errorText(err))
+    })
+    return () => { current = false }
+  }, [intent, ready, session, home])
   useEffect(() => {
     if (!session || !['create','join'].includes(intent) || room || adminPage) return
     const field = document.querySelector<HTMLInputElement>(intent === 'join' ? '#join-code' : '[name=roomName]')
@@ -287,7 +300,6 @@ function App() {
     if (field) setIntent('')
   }, [session, intent, room])
 
-  const [home, setHome] = useState(location.hash === "#home")
   useEffect(() => {
     const change = () => setHome(location.hash === "#home")
     window.addEventListener("hashchange", change)
@@ -305,7 +317,8 @@ function App() {
       return
     }
     setHome(false)
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+    if (mode === 'dashboard') history.pushState(null, '', location.pathname + location.search)
+    else if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     if (session) {
       setSaved(undefined)
       if (mode !== 'dashboard' && room && !isLiveAuction(room)) clearRoom(room.code)
@@ -340,18 +353,26 @@ function App() {
   </dialog>}
   </>
 
+  const teamsHeading = <div className="teams-heading">
+    <h1>My Teams</h1>
+    <a className="game-link" href="/#home" onClick={() => window.scrollTo(0, 0)}>← Home</a>
+  </div>
   return <main>
-    <header className="masthead">
+    {(!saved && intent !== 'dashboard') && <header className="masthead">
       <strong className="wordmark">CRIC<span>VERSE</span></strong>
       {session && <nav aria-label="Game navigation">
         <a className="game-link" href="/#home">Home</a>
         {adminPage ? <a className="game-link" href="/">Auction rooms</a> : <button onClick={() => {
+          setIntent('')
           activeRoom.current = ''
           localStorage.removeItem('cricverse-room')
           setRoom(undefined)
           setSaved(undefined)
         }}>Rooms</button>}
-        {!adminPage && <button disabled={!ready || pending} onClick={() => void run(async () => setSaved(await send<Room[]>('myTeams', {})))}>My Teams</button>}
+        {!adminPage && <button disabled={!ready || pending} onClick={() => void run(async () => {
+          setSaved(await send<Room[]>('myTeams', {}))
+          setIntent('')
+        })}>My Teams</button>}
         {session.admin && !adminPage && <a className="game-link" href="/admin">Admin Panel</a>}
         <button onClick={() => void run(async () => {
           await authRequest('logout', {})
@@ -361,11 +382,14 @@ function App() {
           setRegistering(false)
         })}>Sign out</button>
       </nav>}
-    </header>
+    </header>}
     {error && <p className="message" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {loading ? <p className="session-loading" role="status">Restoring session…</p> : !session ? null : adminPage ? session.admin ? <AdminPanel/> : <p role="alert">Administrator access required.</p> : saved ? <section>
-      <h1>My Teams</h1>
+    {loading ? <p className="session-loading" role="status">Restoring session…</p> : !session ? null : adminPage ? session.admin ? <AdminPanel/> : <p role="alert">Administrator access required.</p> : intent === 'dashboard' ? <section>
+      {teamsHeading}
+      {!error && <p role="status">{ready ? 'Loading teams…' : 'Connecting…'}</p>}
+    </section> : saved ? <section>
+      {teamsHeading}
       {saved.length === 0 && <p>Your rooms and squads will appear here.</p>}
       {saved.map(item => {
         const exited = Boolean(item.members[uid].exited && isLiveAuction(item))

@@ -198,3 +198,5 @@ input:not([type=checkbox]),select,.cinema input {background:var(--cream);border-
 input:focus,.cinema input:focus,select:focus {box-shadow:0 0 0 4px var(--soft-gold)}
 .purse,.admin-metrics div {background:linear-gradient(125deg,var(--soft-gold),white)}
 #rules .guide-choice:first-child {background:linear-gradient(135deg,var(--soft-gold),var(--accent));color:var(--ink)}
+.teams-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.teams-heading .game-link {background:var(--accent);color:var(--ink);border-radius:99px;white-space:nowrap}
