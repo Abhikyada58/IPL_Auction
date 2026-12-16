@@ -255,7 +255,7 @@ io.on('connection', socket => {
         await client.query('insert into public.auction_bid_requests values ($1,$2,$3)', [room.code, uid, action.id])
         room.bid = { team: member.team, amount }
         room.highestBidder = uid
-        room.deadline = Math.max(room.deadline, now + 5000)
+        room.deadline = biddingDeadline(room, now)
         settleIfUncontested(room, now)
         return true
       }
