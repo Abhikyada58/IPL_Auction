@@ -140,6 +140,30 @@ io.on('connection', socket => {
     socket.data.room = code
   }
 
+  handle('syncRoom', async data => {
+    const { code, version } = z.object({ code: codeSchema, version: z.number().int() }).parse(data)
+    const read = async () => {
+      const { rows } = await db.query(
+        `select case when (state->>'version')::bigint <> $3 then state end as snapshot,
+          clock_timestamp() as sampled
+         from public.auction_rooms where code=$1 and (state->'members') ? $2
+         and (state->'members'->$2->>'exited' is distinct from 'true' or state->>'phase'='complete')`,
+        [code, uid, version])
+      return rows[0]
+    }
+    let row = await read()
+    if (!row) return { removed: true }
+    if (!socket.rooms.has(code)) {
+      await subscribe(code)
+      row = await read()
+      if (!row) {
+        await socket.leave(code)
+        return { removed: true }
+      }
+    }
+    return { snapshot: row.snapshot, serverTime: row.sampled.getTime() }
+  })
+
   handle('myTeams', async () => {
     const result = await db.query(
       "select state from public.auction_rooms where state->'members' ? $1 order by code", [uid])

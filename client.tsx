@@ -17,7 +17,7 @@ import './royal.css'
 type RoomSnapshot = Room & { serverTime?: number }
 type Reply<T> = { data?: T; error?: string }
 const money = (lakhs: number) => lakhs < 100 ? `₹${lakhs} L` : `₹${(lakhs / 100).toFixed(2)} Cr`
-const initialCode = new URLSearchParams(location.search).get('room') ?? ''
+const initialCode = new URLSearchParams(location.search).get('room')?.trim().toUpperCase() ?? ''
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.'
 
 type User = { id: string; admin?: boolean }
@@ -102,18 +102,55 @@ function App() {
     }
     const socket = io()
     socketRef.current = socket
+    let syncing = false
+    let restoring = false
+    async function sync() {
+      const code = activeRoom.current
+      if (!code || syncing || !socket.connected) return
+      if (!/^[A-Z0-9]{6}$/.test(code)) {
+        clearRoom(code)
+        restoring = false
+        setError('Enter a valid six-character room code.')
+        return
+      }
+      const connection = socket.id
+      syncing = true
+      try {
+        const cached = latest.current?.snapshot
+        const version = !restoring && cached?.code === code ? cached.version : -1
+        const result = await send<{ removed?: boolean; snapshot?: RoomSnapshot; serverTime: number }>(
+          'syncRoom', { code, version })
+        if (socketRef.current !== socket || socket.id !== connection || activeRoom.current !== code) return
+        if (result.removed) {
+          clearRoom(code)
+          setCode(code)
+          setError('Join this room with your manager name to continue.')
+        } else if (result.snapshot) {
+          receive(result.snapshot, result.serverTime)
+        }
+        if (restoring && !result.removed) setError('')
+        restoring = false
+        setReady(true)
+      } catch {
+        if (socket.connected && socketRef.current === socket && activeRoom.current === code) {
+          restoring = true
+          setReady(false)
+          setError('Restoring auction updates. Retrying automatically.')
+        }
+      } finally { syncing = false }
+    }
+    const refresh = () => {
+      if (!document.hidden && (restoring || latest.current?.snapshot.phase !== 'complete')) void sync()
+    }
+    const timer = window.setInterval(refresh, 3000)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
     socket.on('connect', () => {
       setFantasyRevision(previous => previous + 1)
-      setReady(true)
+      restoring = Boolean(activeRoom.current)
+      setReady(!restoring)
       setError('')
-      if (activeRoom.current && nameRef.current.trim().length >= 2) {
-        socket.timeout(8000).emit('action', {
-          type: 'join', code: activeRoom.current, name: nameRef.current
-        }, (timeout: Error | null, reply?: Reply<RoomSnapshot>) => {
-          if (reply?.data) receive(reply.data)
-          else setError(reply?.error ?? timeout?.message ?? 'Could not restore room.')
-        })
-      }
+      if (restoring) void sync()
     })
     socket.on('disconnect', reason => {
       setReady(false)
@@ -126,7 +163,14 @@ function App() {
     })
     socket.on('room:exited', (code: string) => clearRoom(code))
     socket.on('fantasy:updated', () => setFantasyRevision(previous => previous + 1))
-    return () => { socket.disconnect(); socketRef.current = null }
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+      socket.disconnect()
+      socketRef.current = null
+      latest.current = undefined
+    }
   }, [session?.id])
 
   async function send<T>(event: string, data: unknown) {
@@ -163,6 +207,9 @@ function App() {
   }
 
   function open(snapshot: RoomSnapshot, manager = name) {
+    const url = new URL(location.href)
+    url.searchParams.set('room', snapshot.code)
+    history.replaceState(null, '', url)
     activeRoom.current = snapshot.code
     nameRef.current = manager.trim()
     localStorage.setItem('cricverse-room', snapshot.code)
@@ -181,6 +228,7 @@ function App() {
     setSaved(previous => previous?.some(item => item.code === code) ? undefined : previous)
     if (activeRoom.current !== code) return
     activeRoom.current = ''
+    if (socketRef.current?.connected) setReady(true)
     localStorage.removeItem('cricverse-room')
     const url = new URL(location.href)
     if (url.searchParams.get('room')?.toUpperCase() === code) {
@@ -364,7 +412,7 @@ function App() {
         <a className="game-link" href="/#home">Home</a>
         {adminPage ? <a className="game-link" href="/">Auction rooms</a> : <button onClick={() => {
           setIntent('')
-          activeRoom.current = ''
+          if (activeRoom.current) clearRoom(activeRoom.current)
           localStorage.removeItem('cricverse-room')
           setRoom(undefined)
           setSaved(undefined)
@@ -377,7 +425,7 @@ function App() {
         <button onClick={() => void run(async () => {
           await authRequest('logout', {})
           setSession(null)
-          activeRoom.current = ''
+          if (activeRoom.current) clearRoom(activeRoom.current)
           localStorage.removeItem('cricverse-room')
           setRegistering(false)
         })}>Sign out</button>
@@ -404,7 +452,7 @@ function App() {
           )}>{item.phase === 'complete' ? 'View Scoreboard' : exited ? 'Scoreboard pending' : 'Open room'}</button>
         </article>
       })}
-    </section> : !room ? <section>
+    </section> : !room && activeRoom.current && !ready ? <p role="status">Restoring auction...</p> : !room ? <section>
       <div className="room-banner">
         <h1>Auction Rooms</h1>
       </div>
