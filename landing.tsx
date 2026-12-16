@@ -1,13 +1,15 @@
-import {useState,useEffect,useRef, type ReactNode} from 'react'
+import { frost, breakIce } from './account-ice'
+import { AuctionGuide } from './auction-guide'
+import { JerseyRail } from './jersey-rail'
+import { PhotoGallery } from './components/ui/gallery'
+import {useLayoutEffect,useState,useEffect,useRef, type ReactNode} from 'react'
 import {franchises,type Player} from './auction'
-import '@fontsource/barlow-condensed/latin-800.css'
-import '@fontsource/manrope/latin-500.css'
 import './landing.css'
 
 type Star = Player & {points:number|null}
 type Feed = {players:Star[],completed:number,live:number}
-const links = {home:'Home',players:'Players'}
-const features = ['Real-time multiplayer auctions','Custom auction rooms','Virtual budget management','Player profiles','Smart skip','Team rankings & scoreboards']
+const links = {home:'Home',players:'Players',rules:'Rules & Points'}
+
 function portrait(p:Star){return p.photoUrl && !/default|placeholder/i.test(p.photoUrl) ? p.photoUrl : ''}
 function Card({p}:{p:Star}){
  const [failed,fail]=useState(false)
@@ -38,10 +40,21 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
  const [active,select]=useState('home')
  const [menu,toggle]=useState(false)
  const dialog=useRef<HTMLDialogElement>(null)
+ const ice=useRef<HTMLCanvasElement>(null)
+ function closeAccount(){
+   if(dialog.current){
+     breakIce(dialog.current)
+     dialog.current.close()
+   }
+ }
+ useLayoutEffect(()=>{
+   const panel=dialog.current
+   return ()=>{if(panel)breakIce(panel)}
+ },[])
 
 
  const ball=useRef<HTMLCanvasElement>(null)
- function go(mode:string){toggle(false);onStart(mode);if(!profile)dialog.current?.showModal()}
+ function go(mode:string){toggle(false);onStart(mode);if(!profile){dialog.current?.showModal();if(ice.current && dialog.current)frost(ice.current,dialog.current)}}
  useEffect(()=>{
  fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))
  if(!profile&&(invite||location.hash==='#account'||location.pathname==='/admin'))go('login')
@@ -87,16 +100,19 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
  <div className="poster"><CricketScene/>
  <canvas ref={ball} width="96" height="96" aria-hidden="true"/></div>
  <aside className="rail">
- {['Create Room','Join Room'].map((title,i)=><button className="tile" key={title} onClick={()=>go(i?'join':'create')}>
- <img src={i?'/hall.webp':'/gavel.webp'} alt=""/><span><strong>{title}</strong>{i?'Enter with a code':'Host a private auction'}</span><b>↗</b></button>)}
+ {['Create Room','Join Room'].map((title,i)=><button className="tile" key={title} onClick={()=>go(i?'join':'create-only')}>
+ <img src={i?'/join-room.png':'/create-room.png'} alt=""/><span><strong>{title}</strong>{i?'Enter with a code':'Host a private auction'}</span><b>↗</b></button>)}
 
  </aside></div></div>
+ <JerseyRail/>
  <section id="players"><small>IPL auction pool</small><h2>The stars are up for auction</h2>
  {data?<><button onClick={()=>expand(!all)}>{all?'Show featured':'View all players'}</button> {all&&<input aria-label="Find player" placeholder="Find player" value={query} onChange={e=>search(e.target.value)}/>}
- <div className="cards">{(all?data.players.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())):(stars.length?stars:data.players).slice(0,5)).map(p=><Card key={p.id} p={p}/>)}</div></>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <button onClick={()=>location.reload()}>Reload</button></p>}</section>
- <section className="features">{features.map((title,i)=><article key={title}><img loading="lazy" src={'/'+['hall','shield','purse','helmet','delivery','podium'][i]+'.webp'} alt=""/><h3>{title}</h3></article>)}</section>
+ {all ? <PhotoGallery key={query.trim().toLowerCase()}>
+   {data.players.filter(p=>p.name.toLowerCase().includes(query.trim().toLowerCase())).map(p=><Card key={p.id} p={p}/>)}
+ </PhotoGallery> : <PhotoGallery key="featured">{(stars.length?stars:data.players).map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>}</>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <button onClick={()=>location.reload()}>Reload</button></p>}</section>
+ <AuctionGuide/>
  <footer>{logo}<nav>{nav}</nav><p>© {new Date().getFullYear()} CRICVERSE · Unofficial multiplayer cricket auction simulation. No IPL affiliation.</p></footer>
- <dialog ref={dialog} aria-label="Account"><button aria-label="Close" onClick={()=>dialog.current?.close()}>×</button>{children}</dialog>
+ <dialog className="account-ice" ref={dialog} aria-label="Account" onCancel={e=>{e.preventDefault();closeAccount()}}><canvas ref={ice} aria-hidden="true"/><button aria-label="Close" onClick={closeAccount}>×</button>{children}</dialog>
  </main>
 }
 
@@ -112,10 +128,10 @@ function CricketScene(){
    if(stage.current)observer.observe(stage.current)
    return ()=>observer.disconnect()
  },[])
- return <div ref={stage} className="cricket-scene" role="img" aria-label="Cricket batter with a red ball and gold auction hammer in a floodlit stadium">
+ return <div ref={stage} className="cricket-scene" role="img" aria-label="Illustrated cricket squad with a red ball and gold auction hammer in a floodlit stadium">
    <div className="depth arena"><div className="lights"/></div>
    <div className="depth athlete">
-     <div className="breathing"><div className="blade"/><div className="batter"/></div>
+     <div className="breathing"><div className="batter"><div className="blade"/><div className="squad-body"/></div></div>
    </div>
    <div className="base"/>
    <div className="depth hammer"><div className="mallet"/></div>
@@ -125,3 +141,8 @@ function CricketScene(){
    )}</div>
  </div>
 }
+
+
+
+
+

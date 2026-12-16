@@ -48,7 +48,7 @@ const actions = z.discriminatedUnion('type', [
     increase: z.literal(bidIncrements).optional() })
 ])
 const creation = z.object({ name: nameSchema, manager: nameSchema, limit: int(2, 10),
-  capacity: int(1, 5), budget: int(100, 100000),
+  budget: int(100, 100000),
   bidSeconds: int(bidTimer.min, bidTimer.max).default(bidTimer.default) })
 
 async function transaction<T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -153,7 +153,7 @@ io.on('connection', socket => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
         const candidate: Room = {
-          code, name: input.name, host: uid, limit: input.limit, capacity: input.capacity, budget: input.budget,
+          code, name: input.name, host: uid, limit: input.limit, capacity: 1, budget: input.budget,
           bidSeconds: input.bidSeconds, members: { [uid]: { name: input.manager, ready: false } }, teams: {},
           pool: [], index: 0, version: 0, phase: 'waiting', deadline: null, bid: null
         }

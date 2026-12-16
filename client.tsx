@@ -8,8 +8,11 @@ import { AdminPanel, fantasyRequest, RoomStandings, Rules } from './fantasy-ui'
 import type { ScoringRule } from './fantasy'
 import { PlayerCard } from './game-ui'
 import { TeamBadge } from './team-badge'
+import '@fontsource-variable/sora'
+import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
 import { Landing } from './landing'
+import './royal.css'
 
 type RoomSnapshot = Room & { serverTime?: number }
 type Reply<T> = { data?: T; error?: string }
@@ -234,6 +237,7 @@ function App() {
   }
 
 
+  const [createOnly, setCreateOnly] = useState(false)
   const [intent, setIntent] = useState('')
   useEffect(() => {
     if (!session || !['create','join'].includes(intent) || room || adminPage) return
@@ -251,13 +255,17 @@ function App() {
   if (!loading && (!session || (home && !adminPage))) return <Landing
     profile={session ? name || "Manager" : undefined} invite={!!initialCode} onStart={(mode) => {
     setHome(false)
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+    if (mode === 'create-only') {
+      history.replaceState(null, '', location.pathname + location.search + '#home')
+      history.pushState(null, '', location.pathname + location.search)
+    } else if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     if (session) {
       setSaved(undefined)
       if (mode !== 'dashboard' && room && !isLiveAuction(room)) clearRoom(room.code)
     }
     setRegistering(mode !== 'login')
-    setIntent(mode)
+    setCreateOnly(mode === 'create-only')
+    setIntent(mode === 'create-only' ? 'create' : mode)
     setError('')
   }}>
     <form id="account" onSubmit={authenticate}>
@@ -274,7 +282,7 @@ function App() {
   </Landing>
 
   return <main>
-    <header className="masthead">
+    {!(createOnly && !room && !saved && !adminPage) && <header className="masthead">
       <strong className="wordmark">CRIC<span>VERSE</span></strong>
       {session && <nav aria-label="Game navigation">
         <a className="game-link" href="/#home">Home</a>
@@ -283,6 +291,7 @@ function App() {
           localStorage.removeItem('cricverse-room')
           setRoom(undefined)
           setSaved(undefined)
+          setCreateOnly(false)
         }}>Rooms</button>}
         {!adminPage && <button disabled={!ready || pending} onClick={() => void run(async () => setSaved(await send<Room[]>('myTeams', {})))}>My Teams</button>}
         {session.admin && !adminPage && <a className="game-link" href="/admin">Admin Panel</a>}
@@ -294,7 +303,7 @@ function App() {
           setRegistering(false)
         })}>Sign out</button>
       </nav>}
-    </header>
+    </header>}
     {error && <p className="message" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {loading ? <p className="session-loading" role="status">Restoring session…</p> : !session ? null : adminPage ? session.admin ? <AdminPanel/> : <p role="alert">Administrator access required.</p> : saved ? <section>
@@ -313,9 +322,9 @@ function App() {
           )}>{item.phase === 'complete' ? 'View Scoreboard' : exited ? 'Scoreboard pending' : 'Open room'}</button>
         </article>
       })}
-    </section> : !room ? <section>
+    </section> : !room ? <section className={createOnly ? 'create-only' : undefined}>
       <div className="room-banner">
-        <h1>Auction Rooms</h1>
+        <h1>{createOnly ? 'Create Room' : 'Auction Rooms'}</h1>
       </div>
       <label className="name">Manager name<input required minLength={2} maxLength={32} value={name} onChange={e => setName(e.target.value)}/></label>
       <div className="grid">
@@ -324,28 +333,27 @@ function App() {
           const data = new FormData(e.currentTarget)
           void run(async () => open(await send<RoomSnapshot>('create', {
             manager: name, name: data.get('roomName'), limit: Number(data.get('limit')),
-            capacity: Number(data.get('capacity')), budget: Number(data.get('budget')),
+            budget: Number(data.get('budget')),
             bidSeconds: Number(data.get('bidSeconds'))
           })))
         }}>
-          <h2>Create Room</h2>
+          <h2>{createOnly ? 'Auction settings' : 'Create Room'}</h2>
           <Rules rules={rules}/>
           <label>Room name<input name="roomName" minLength={2} maxLength={32} required/></label>
           <label>Franchises<input name="limit" type="number" min={2} max={10} defaultValue={2} required/></label>
-          <label>Managers per franchise<input name="capacity" type="number" min={1} max={5} defaultValue={1} required/></label>
           <label>Starting purse in lakh<input name="budget" type="number" min={100} max={100000} defaultValue={12000} required/></label>
           <label>Bidding time per player (seconds)<input name="bidSeconds" type="number"
             min={bidTimer.min} max={bidTimer.max} defaultValue={bidTimer.default} required/></label>
           <button className="primary" disabled={pending || !ready || name.trim().length < 2}>Create room</button>
         </form>
-        <form onSubmit={e => {
+        {!createOnly && <form onSubmit={e => {
           e.preventDefault()
           void run(async () => open(await send<RoomSnapshot>('action', { type: 'join', code, name })))
         }}>
           <h2>Join Room</h2>
           <label>Six-character room code<input id="join-code" maxLength={6} minLength={6} required value={code} onChange={e => setCode(e.target.value.toUpperCase())}/></label>
           <button className="primary" disabled={pending || !ready || name.trim().length < 2}>Join room</button>
-        </form>
+        </form>}
       </div>
     </section> : <>
       <div className="roomline">
@@ -381,7 +389,7 @@ function App() {
       </section> : room.phase !== 'complete' && <div className="grid auction">
         <section className="stage">
             <div className="auction-header"><p className="eyebrow">LOT {room.index + 1} / {room.pool.length}</p>
-              <span className="live-state">{room.bidSeconds ?? bidTimer.default}s per player · {room.phase === 'bidding' ? 'Live bidding' : 'Lot closed'}</span></div>
+              <span className="live-state" data-live={room.phase === 'bidding'}>{room.bidSeconds ?? bidTimer.default}s per player · {room.phase === 'bidding' ? 'Live bidding' : 'Lot closed'}</span></div>
             {player && <PlayerCard key={player.id} player={player} rules={rules} revision={fantasyRevision}/>}
             {room.phase === 'bidding' ? <>
               <div className="bid-console">

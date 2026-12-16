@@ -1,0 +1,59 @@
+.cinema.royal dialog.account-ice {
+  background:linear-gradient(135deg,#ebe2ccef,var(--paper) 28%,#f8f3e6fa 72%,#ded6c1f5);
+  border:1px solid white;
+  box-shadow:0 24px 70px #142f5244,inset 0 0 18px #b6dfff99;
+  max-height:94dvh;
+}
+.cinema.royal dialog.account-ice::backdrop {
+  background:linear-gradient(125deg,#cfc6b166,#ffffff25,#b7b09e55);
+  backdrop-filter:blur(13px);
+}
+.account-ice canvas,.ice-break{
+  position:fixed;inset:0;width:100vw;height:100dvh;pointer-events:none;z-index:2147483646;
+}
+.account-ice #account{background:transparent}
+.account-ice #account input{background:#ffffffde}
+.account-ice #account label{color:var(--ink)}
+@media(prefers-reduced-motion:no-preference){
+ .account-ice[open] canvas{animation:freeze-edges 1.3s ease-out both}
+ .account-ice[open] #account{animation:ice-in .36s ease-out both}
+ .account-ice[open]::backdrop{animation:ice-in .32s ease-out both}
+ .ice-break{animation:clear-glass .85s both}
+}
+@keyframes freeze-edges{from{opacity:0;scale:1.28}to{opacity:.95;scale:1}}
+@keyframes ice-in{from{opacity:0}to{opacity:1}}
+@keyframes clear-glass{0%,22%{backdrop-filter:blur(10px)}65%,100%{backdrop-filter:none}}
+@media(prefers-reduced-motion:reduce){.account-ice canvas,.ice-break{display:none}}
+@property --ice-radius {
+  syntax:"<percentage>";
+  inherits:false;
+  initial-value:4%;
+}
+@media(prefers-reduced-motion:no-preference){
+ .account-ice[open] canvas {
+   mask-image:
+    radial-gradient(circle at top left,black var(--ice-radius),transparent calc(var(--ice-radius) + 6%)),
+    radial-gradient(circle at top right,black var(--ice-radius),transparent calc(var(--ice-radius) + 6%)),
+    radial-gradient(circle at bottom left,black var(--ice-radius),transparent calc(var(--ice-radius) + 6%)),
+    radial-gradient(circle at bottom right,black var(--ice-radius),transparent calc(var(--ice-radius) + 6%));
+   animation:grow-crystals 15s linear both;
+ }
+ .cinema.royal .account-ice[open]::backdrop{animation:freeze-background 15s linear both}
+ .cinema.royal .account-ice[open]{animation:frost-panel 15s linear both}
+ .ice-break{animation:thaw 1.2s both}
+}
+@keyframes grow-crystals{
+  0%{--ice-radius:1%;opacity:.45}
+  38%{--ice-radius:23%;opacity:.9}
+  100%{--ice-radius:76%;opacity:1}
+}
+@keyframes freeze-background{
+  from{backdrop-filter:blur(0);opacity:.25}
+  42%{backdrop-filter:blur(3px);opacity:.64}
+  100%{backdrop-filter:blur(14px);opacity:1}
+}
+@keyframes frost-panel{
+  from{box-shadow:0 18px 46px #142f5244,inset 0 0 6px white}
+  to{box-shadow:0 24px 70px #142f5244,inset 0 0 36px #94caffbb}
+}
+@keyframes thaw{0%,26%{backdrop-filter:blur(12px)}65%,100%{backdrop-filter:blur(0)}}

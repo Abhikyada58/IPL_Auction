@@ -1,0 +1,18 @@
+.static-gallery {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,45%),1fr));gap:12px;max-height:76svh;overflow:auto}
+.pool-window,.static-gallery {margin-top:20px}
+.pool-scroll {height:clamp(360px,68svh,600px);overflow:auto;scrollbar-width:thin;scroll-snap-type:y proximity}
+.flight-step,.flight {height:100%;scroll-snap-align:start}
+.flight {
+ position:sticky;top:0;overflow:clip;container-type:size;isolation:isolate;
+ display:grid;place-items:center;perspective:950px;
+ background:radial-gradient(ellipse,var(--paper),transparent 72%);
+}
+.flight>strong {
+ font:900 clamp(42px,10cqw,110px)/.93 var(--display);text-align:center;
+ text-transform:uppercase;letter-spacing:-.065em;color:var(--ink);opacity:.16
+}
+.flight-card {position:absolute;width:min(43cqw,205px,47cqh);filter:drop-shadow(0 10px 12px #38290926)}
+.flight-card .collect {padding:6%;font-size:13px;overflow-wrap:anywhere}
+.flight-card .collect small {font-size:11px}
+.flight-controls {display:flex;align-items:center;justify-content:center;gap:20px;font-variant-numeric:tabular-nums}
+.flight-controls button {min-width:44px}
