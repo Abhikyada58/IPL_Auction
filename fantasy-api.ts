@@ -32,7 +32,7 @@ const matchSchema = z.object({
 
 const scoredStat = 'coalesce((p.stats->>r.key)::numeric, 0) * r.points'
 const scoringRules = `cross join public.fantasy_scoring s
-       cross join lateral jsonb_to_recordset(s.rules) as r(key text, points numeric)`
+       left join lateral jsonb_to_recordset(s.rules) as r(key text, points numeric) on true`
 
 function ranks(room: Room, points: Map<string, number>) {
   const standings = Object.entries(room.teams).map(([team, squad]) => {
@@ -61,6 +61,22 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
 
   api.get('/rules', async (_req, res) => { res.json(await rules()) })
 
+  api.get('/showcase', async (_req, res) => {
+    const { rows: players } = await db.query(`
+      select a.id,a.name,a.role,a.nationality,a.base,a.photo_url as "photoUrl",scores.points
+      from public.auction_players a left join (
+        select p.player_id, sum(${scoredStat})::float as points
+        from public.fantasy_performances p join public.fantasy_matches m on m.id=p.match_id and m.published
+        ${scoringRules} group by p.player_id
+      ) scores on scores.player_id=a.id
+      where a.active order by a.name,a.id`)
+    const { rows: [counts] } = await db.query(`
+      select count(*) filter(where state->>'phase'='complete' and jsonb_array_length(state->'pool')>0)::int as completed,
+        count(*) filter(where state->>'phase' in ('bidding','sold','unsold'))::int as live
+      from public.auction_rooms`)
+    res.set('Cache-Control','public, max-age=30').json({ players, ...counts })
+  })
+
   api.get('/players/:id/stats', async (req, res) => {
     const user = await lookup(req.headers.cookie)
     if (!user) { res.sendStatus(401); return }
@@ -82,17 +98,19 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
     const ids = Object.values(room.state.teams).flatMap(team => team.squad.map(player => player.id))
     const { rows } = await db.query<{ player_id: string; total: string; previous: string }>(
       `with latest as (select id from public.fantasy_matches where published order by played_on desc,id desc limit 1)
-       select p.player_id, sum(${scoredStat}) as total,
+       select p.player_id, coalesce(sum(${scoredStat}),0) as total,
          coalesce(sum(${scoredStat})
            filter (where p.match_id <> (select id from latest)),0) as previous
        from public.fantasy_performances p join public.fantasy_matches m on m.id=p.match_id and m.published
        ${scoringRules}
        where p.player_id=any($1::text[])
        group by p.player_id`, [ids])
-    const current = ranks(room.state, new Map(rows.map(row => [row.player_id, Number(row.total)])))
+    const published = new Map(rows.map(row => [row.player_id, Number(row.total)]))
+    const current = ranks(room.state, published)
     const previous = ranks(room.state, new Map(rows.map(row => [row.player_id, Number(row.previous)])))
     res.json(current.map(row => ({
-      ...row, movement: (previous.find(before => before.team === row.team)?.rank ?? row.rank) - row.rank
+      ...row, hasPublishedScores: row.players.some(player => published.has(player.id)),
+      movement: (previous.find(before => before.team === row.team)?.rank ?? row.rank) - row.rank
     })))
   })
 
@@ -129,7 +147,7 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
          join public.fantasy_matches m on m.id=p.match_id
          where m.published and ($1::uuid is null or m.id=$1)
        ), scored as (
-         select p.player_id, sum(${scoredStat}) as points
+         select p.player_id, coalesce(sum(${scoredStat}),0) as points
          from performances p ${scoringRules}
          group by p.player_id
        ), appearances as (
@@ -149,23 +167,6 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
        left join breakdowns b on b.player_id=a.id
        order by points desc,a.name,a.id`, [matchId ?? null])
     res.json(rows.map(row => ({ ...row, points: Number(row.points) })))
-  })
-
-  api.post('/admin/players', async (req, res) => {
-    const player = playerSchema.parse(req.body)
-    const client = await db.connect()
-    try {
-      await client.query('begin')
-      await client.query('lock table public.auction_players in share row exclusive mode')
-      await client.query(`insert into public.auction_players (id,name,role,base,pool_order,nationality,photo_url)
-        select $1,$2,$3,$4,coalesce(max(pool_order),0)+1,$5,$6 from public.auction_players`,
-      [randomUUID(), player.name, player.role, player.base, player.nationality || null, player.photoUrl || null])
-      await client.query('commit')
-    } catch (error) {
-      await client.query('rollback')
-      throw error
-    } finally { client.release() }
-    res.status(201).json({})
   })
 
   api.put('/admin/players/:id', async (req, res) => {

@@ -15,7 +15,7 @@ export function PlayerCard({ player, rules, revision }: { player: Player; rules:
   }, [player.id, revision])
   const labels = new Map(rules.map(rule => [rule.key, rule.label]))
 
-  return <div className="player-card">
+  return <div className="player-card" data-role={player.role}>
     <div className="player-portrait">
       {player.photoUrl && !failed
         ? <img src={player.photoUrl} alt="" onError={() => setFailed(true)} referrerPolicy="no-referrer"/>

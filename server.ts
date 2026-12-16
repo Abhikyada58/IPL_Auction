@@ -9,7 +9,7 @@ import { installAuth } from './auth'
 import { fantasyApi } from './fantasy-api'
 import pg from 'pg'
 import { z } from 'zod'
-import { advance, biddingDeadline, bidTimer, franchises, isLiveAuction, nextBid, type Room } from './auction'
+import { advance, biddingDeadline, bidIncrements, bidTimer, franchises, holdsHighestBid, isLiveAuction, nextBid, settleIfUncontested, type Room } from './auction'
 
 const config = z.object({
   DATABASE_URL: z.string().min(1), PORT: z.coerce.number().default(3000)
@@ -43,7 +43,9 @@ const actions = z.discriminatedUnion('type', [
   z.object({ type: z.literal('team'), code: codeSchema, team: z.enum(franchises) }),
   z.object({ type: z.literal('ready'), code: codeSchema, ready: z.boolean() }),
   z.object({ type: z.literal('start'), code: codeSchema }),
-  z.object({ type: z.literal('bid'), code: codeSchema, id: z.uuid(), version: int(0, Number.MAX_SAFE_INTEGER) })
+  z.object({ type: z.literal('skip'), code: codeSchema, lot: int(0, Number.MAX_SAFE_INTEGER) }),
+  z.object({ type: z.literal('bid'), code: codeSchema, id: z.uuid(), version: int(0, Number.MAX_SAFE_INTEGER),
+    increase: z.literal(bidIncrements).optional() })
 ])
 const creation = z.object({ name: nameSchema, manager: nameSchema, limit: int(2, 10),
   capacity: int(1, 5), budget: int(100, 100000),
@@ -95,6 +97,11 @@ async function mutate(code: string, apply: (room: Room, client: pg.PoolClient, n
   // The persisted deadline and the timestamp sent to clients use the same database clock.
   const serverTime = result.now + (performance.now() - result.sampledAt)
   if (result.changed) io.to(code).emit('snapshot', result.room, serverTime)
+  if (result.changed && result.room.phase === 'complete') {
+    for (const id of Object.keys(result.room.members)) {
+      io.to('account:' + id).emit('auction:complete', result.room)
+    }
+  }
   return { ...result.room, serverTime }
 }
 
@@ -177,6 +184,7 @@ io.on('connection', socket => {
         }
         if (room.host === uid && staying.length) room.host = staying[0][0]
         if (!staying.length && room.phase === 'waiting') room.phase = 'complete'
+        if (!advance(room, now)) settleIfUncontested(room, now)
         return true
       }
       if (action.type === 'join') {
@@ -192,21 +200,36 @@ io.on('connection', socket => {
         return true
       }
       requireRule(member && !member.exited, 'Join the room before taking an auction action.')
+      if (action.type === 'skip') {
+        requireRule(action.lot === room.index, 'The auction has moved to another player.')
+        if (room.skipped?.includes(uid)) return false
+        requireRule(room.phase === 'bidding' && room.deadline !== null && now < room.deadline, 'Bidding has closed.')
+        requireRule(member.team, 'Select a franchise before skipping.')
+        requireRule(!holdsHighestBid(room, uid), 'Your highest bid is committed.')
+        room.skipped ??= []
+        room.skipped.push(uid)
+        settleIfUncontested(room, now)
+        return true
+      }
       if (action.type === 'bid') {
         const duplicate = await client.query(
           'select 1 from public.auction_bid_requests where room_code=$1 and user_id=$2 and request_id=$3',
           [room.code, uid, action.id])
         if (duplicate.rowCount) return false
         requireRule(room.phase === 'bidding' && room.deadline !== null && now < room.deadline, 'Bidding has closed.')
+        requireRule(!room.skipped?.includes(uid), 'You skipped this player.')
         requireRule(room.version === action.version, 'The bid changed. Check the current price.')
         const team = member.team && room.teams[member.team]
         requireRule(member.team && team, 'Select a franchise before bidding.')
         requireRule(room.bid?.team !== member.team, 'Your franchise already leads.')
-        const amount = nextBid(room)
+        requireRule(room.bid || action.increase === undefined, 'The opening bid starts at the base price.')
+        const amount = nextBid(room, action.increase)
         requireRule(amount <= team.purse, 'Your purse cannot cover this bid.')
         await client.query('insert into public.auction_bid_requests values ($1,$2,$3)', [room.code, uid, action.id])
         room.bid = { team: member.team, amount }
+        room.highestBidder = uid
         room.deadline = Math.max(room.deadline, now + 5000)
+        settleIfUncontested(room, now)
         return true
       }
       requireRule(room.phase === 'waiting', 'The lobby is locked.')
@@ -266,6 +289,15 @@ io.on('connection', socket => {
     return updated
   })
 })
+
+// Recover previously abandoned auctions without waiting for their next deadline.
+const abandoned = await db.query(`select code from public.auction_rooms
+  where state->>'phase' in ('bidding','sold','unsold')
+  and not exists (select 1 from jsonb_each(state->'members') m
+    where m.value->>'exited' is distinct from 'true')`)
+for (const {code} of abandoned.rows) {
+  await mutate(code, async (room, _client, now) => advance(room, now))
+}
 
 let ticking = false
 const worker = setInterval(async () => {

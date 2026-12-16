@@ -23,3 +23,5 @@ Open `/admin` with an administrator account. An operator can grant access to an 
 The player pool includes every active player when an auction starts. Removing a player archives them for future auctions and retains historical purchases and match stats. All room rankings use published matches and the current global scoring rules, including points from all players a franchise purchased. Rules changes and published corrections recalculate past points using the stored stats. Tied franchises share the same rank.
 
 Player profiles support nationality and an optional HTTPS photograph URL in the Admin Panel. Live cards show statistics from published matches. Leaderboard arrows compare each franchise's current rank with its rank before the latest published match, ordered by match date.
+
+During live bidding, Skip Player passes on that lot for the current manager. The manager who placed the highest bid cannot skip while it leads. A lot sells early when no eligible manager can outbid the leader, or closes unsold when everyone passes without a bid. Skips reset when the next lot opens.

@@ -1,7 +1,7 @@
 .works-wheel {
-  --frame: #263b58;
+  --frame: var(--line);
   border: 1px solid var(--frame);
-  background: #081120;
+  background: var(--paper);
 }
 
 .works-wheel-layout {
@@ -24,7 +24,7 @@
   touch-action: pan-x;
   user-select: none;
   cursor: grab;
-  background: radial-gradient(ellipse at center, #233b58, #080f1c 74%);
+  background: radial-gradient(ellipse at center, var(--paper), var(--cream) 74%);
 }
 
 .works-wheel-stage:active { cursor: grabbing; }
@@ -52,7 +52,7 @@
   transform: rotateZ(var(--ring-angle)) translateY(calc(-1 * var(--radius))) scale(.34);
   backface-visibility: hidden;
   transition: transform 400ms ease, opacity 200ms ease;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--team), #0a1324 62%), #0a1324);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--team), var(--paper) 62%), var(--paper));
   border: 1px solid var(--team);
   box-shadow: 0 10px 22px #0007, inset 0 0 18px #ffffff12;
 }
@@ -78,7 +78,7 @@
   top: 50%;
   left: 50%;
   translate: -50% -50%;
-  color: #f4c95d;
+  color: var(--gold);
   font-weight: 900;
   font-size: 1.5rem;
   font-style: italic;
@@ -97,7 +97,7 @@
 .works-wheel-info h3 { margin: 0 0 12px; }
 .works-wheel-current { display: grid; gap: 4px; min-height: 68px; }
 .works-wheel-current strong { font-size: clamp(1.15rem, 3vw, 1.6rem); }
-.works-wheel-current span { color: #bacbe1; }
+.works-wheel-current span { color: var(--muted); }
 
 .works-wheel-index {
   display: grid;
@@ -117,21 +117,21 @@
 .works-wheel {
   --frame: var(--line);
   border: 1px solid var(--frame);
-  background: #0a1326;
+  background: var(--cream);
 }
 .works-wheel-stage {
   background:
-    radial-gradient(ellipse at center, #182e51 0 24%, transparent 24.5% 28%, #ffffff28 28.5% 29%, transparent 29.5%),
-    repeating-linear-gradient(140deg, #0e1c34 0 16px, #132441 16px 32px);
+    radial-gradient(ellipse at center, var(--paper) 0 24%, transparent 24.5% 28%, #ffffff28 28.5% 29%, transparent 29.5%),
+    repeating-linear-gradient(140deg, var(--elevated) 0 16px, var(--cream) 16px 32px);
 }
 .works-wheel-card {
   background: var(--team);
-  border: 2px solid #132c30;
+  border: 2px solid var(--line);
   border-radius: 5px;
-  box-shadow: 0 4px 0 #132c30, inset 0 0 0 4px #fff8;
+  box-shadow: 0 4px 0 var(--line), inset 0 0 0 4px #fff8;
   color: #0d2428;
 }
-.works-wheel-ring-label { color: #fff5da; }
+.works-wheel-ring-label { color: var(--ink); }
 .works-wheel-info h3 { font-size: clamp(1.4rem, 3vw, 2rem); letter-spacing: -.04em; }
 .works-wheel-current span { color: var(--muted); }
 .works-wheel-current strong { font-family: Georgia, serif; }

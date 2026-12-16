@@ -1,3 +1,4 @@
+import { ConfirmAction } from './confirm-action'
 import { useEffect, useState, type FormEvent } from 'react'
 import { TeamBadge } from './team-badge'
 import type { AdminPlayer, Match, Performance, PlayerScore, ScoringRule, Standing } from './fantasy'
@@ -23,16 +24,29 @@ export function Rules({ rules }: { rules: ScoringRule[] }) {
   </details>
 }
 
-export function RoomStandings({ code, revision, myTeam }: { code: string; revision: number; myTeam?: string }) {
-  const [rows, setRows] = useState<Standing[]>([])
+export function RoomStandings({ code, revision, myTeam, complete = false }: {
+  code: string; revision: number; myTeam?: string; complete?: boolean
+}) {
+  const [result, setResult] = useState<Standing[]>()
   const [error, setError] = useState('')
   useEffect(() => {
     let current = true
     fantasyRequest<Standing[]>('/leaderboard/' + code).then(data => {
-      if (current) { setRows(data); setError('') }
+      if (current) { setResult(data); setError('') }
     }).catch(err => { if (current) setError(err.message) })
     return () => { current = false }
-  }, [code, revision])
+  }, [code, revision, complete])
+  const rows = result ?? []
+  if (complete) return <section className="final-scoreboard">
+    <header className="panel final-scoreboard-heading">
+      <p className="eyebrow">Auction complete</p>
+      <h2>Team Scoreboard</h2>
+      <p>Rankings update as match scores are published.</p>
+    </header>
+    {error && <p className="message" role="alert">{error}</p>}
+    {!result && !error && <p role="status">Loading team scores…</p>}
+    {result && <FinalScores rows={rows} myTeam={myTeam}/>}
+  </section>
   return <section className="panel fantasy-standings">
     <h2>Room Leaderboard</h2>
     <p>Points from all purchased players in published matches.</p>
@@ -55,18 +69,83 @@ export function RoomStandings({ code, revision, myTeam }: { code: string; revisi
   </section>
 }
 
+const points = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+
+function ScoreCounter({total}:{total:number}) {
+  const [value,setValue] = useState(total)
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setValue(total)
+      return
+    }
+    const start = performance.now()
+    let id = requestAnimationFrame(function update(now) {
+      const progress = Math.max(0, Math.min(1,(now-start)/650))
+      setValue(Math.round(total*progress*100)/100)
+      if (progress < 1) id = requestAnimationFrame(update)
+    })
+    return () => cancelAnimationFrame(id)
+  }, [total])
+  return <strong>{points.format(value)} pts</strong>
+}
+
+function FinalScores({ rows, myTeam }: { rows: Standing[]; myTeam?: string }) {
+  if (!rows.length) return <p>No teams competed in this room.</p>
+  const hasResults = rows.some(row => row.hasPublishedScores)
+  const leaders = rows.filter(row => row.rank === 1)
+  const mine = rows.find(row => row.team === myTeam)
+  const signedPoints = (amount: number) => (amount > 0 ? '+' : '') + points.format(amount)
+
+  return <>
+    {hasResults ? <div className="scoreboard-winner">
+      <img src="/cup.webp" alt=""/>
+      <div><strong>{leaders.length === 1 ? 'Auction winner' : 'Joint auction winners'}</strong>
+        <div className="controls">{leaders.map(row => <TeamBadge key={row.team} team={row.team}/>)}</div></div>
+      <ScoreCounter total={leaders[0].total}/>
+    </div> : <p className="panel">No published match scores for these squads yet. The winner will appear when points are available.</p>}
+    {hasResults && <div className="medals">{rows.filter(row => row.rank <= 3).map(row =>
+      <article key={row.team} data-rank={row.rank}>
+        <b>#{row.rank}</b><TeamBadge team={row.team}/><ScoreCounter total={row.total}/>
+      </article>)}</div>}
+    <div className="panel scoreboard-table">
+      <table>
+        <caption>Team rankings by total fantasy points</caption>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Team</th><th scope="col">Total</th>{mine && <th scope="col">vs. your team</th>}</tr></thead>
+        <tbody>{rows.map(row => {
+          const difference = (Math.round(row.total * 100) - Math.round((mine?.total ?? 0) * 100)) / 100
+          return <tr key={row.team} data-winner={hasResults && row.rank === 1} data-own={row.team === myTeam}>
+            <td>#{row.rank}</td><th scope="row"><TeamBadge team={row.team}/>{row.team === myTeam && <small> Your team</small>}</th>
+            <td><strong>{points.format(row.total)}</strong> pts</td>
+            {mine && <td data-direction={Math.sign(difference)}>{row.team === myTeam ? '—' : signedPoints(difference) + ' pts'}</td>}
+          </tr>
+        })}</tbody>
+      </table>
+    </div>
+    <div className="scoreboard-squads">
+      {rows.map(row => <article key={row.team} className="panel scoreboard-squad" data-winner={hasResults && row.rank === 1}>
+        <h3><TeamBadge team={row.team}/> Player Scores <small>#{row.rank}</small></h3>
+        {row.players.length ? <table aria-label={row.team + ' player scores'}>
+          <thead><tr><th scope="col">Player</th><th scope="col">Points</th></tr></thead>
+          <tbody>{[...row.players].sort((a,b) => b.points - a.points || a.name.localeCompare(b.name)).map(player =>
+            <tr key={player.id}><th scope="row">{player.name}</th><td>{points.format(player.points)}</td></tr>)}</tbody>
+          <tfoot><tr><th scope="row">Team total</th><td>{points.format(row.total)}</td></tr></tfoot>
+        </table> : <p>No players purchased.</p>}
+      </article>)}
+    </div>
+  </>
+}
+
 type AdminData = {
   players: AdminPlayer[]; rules: ScoringRule[]; matches: Match[]
   metrics: { accounts: number; rooms: number; live: number; completed: number }
 }
 type MatchDraft = Omit<Match, 'id' | 'revision'> & Partial<Pick<Match, 'id' | 'revision'>>
-const blankPlayer = { name: '', role: '', nationality: '', photoUrl: '', base: 20, active: true }
 const emptyMatch = (): MatchDraft => ({ title: '', playedOn: '', published: false, performances: [] })
 
 export function AdminPanel() {
   const [data, setData] = useState<AdminData>()
   const [rules, setRules] = useState<ScoringRule[]>([])
-  const [player, setPlayer] = useState<Omit<AdminPlayer, 'id'> & { id?: string }>(blankPlayer)
+  const [player, setPlayer] = useState<AdminPlayer | null>(null)
   const [match, setMatch] = useState<MatchDraft>(emptyMatch)
   const [tab, setTab] = useState<'players' | 'matches' | 'rules' | 'scores'>('players')
   const [pending, setPending] = useState(false)
@@ -96,9 +175,10 @@ export function AdminPanel() {
 
   function savePlayer(event: FormEvent) {
     event.preventDefault()
+    if (!player) return
     void save(async () => {
-      await fantasyRequest('/admin/players' + (player.id ? '/' + player.id : ''), player.id ? 'PUT' : 'POST', player)
-      setPlayer(blankPlayer)
+      await fantasyRequest('/admin/players/' + player.id, 'PUT', player)
+      setPlayer(null)
       await load()
     }, 'Player saved.')
   }
@@ -153,7 +233,7 @@ export function AdminPanel() {
         <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
     </dl>}
 
-    {data && tab === 'players' && <div className="grid admin-grid">
+    {data && tab === 'players' && <div className={player ? 'grid admin-grid' : 'admin-grid'}>
       <div className="panel admin-list">
         <h2>Player pool</h2>
         <label>Search players<input value={filter} onChange={e => setFilter(e.target.value)}/></label>
@@ -162,28 +242,27 @@ export function AdminPanel() {
           <button disabled={pending} onClick={() => setPlayer(item)} aria-label={`Edit ${item.name}`}>Edit</button>
         </article>)}
       </div>
-      <form onSubmit={savePlayer}>
-        <h2>{player.id ? 'Edit player' : 'Add player'}</h2>
+      {player && <form onSubmit={savePlayer}>
+        <h2>Edit player</h2>
         <label>Player name<input required maxLength={80} value={player.name} onChange={e => setPlayer({ ...player, name: e.target.value })}/></label>
         <label>Role<input required maxLength={40} value={player.role} onChange={e => setPlayer({ ...player, role: e.target.value })}/></label>
         <label>Nationality<input maxLength={70} value={player.nationality ?? ''} onChange={e => setPlayer({ ...player, nationality: e.target.value })}/></label>
         <label>Player photograph URL<input type="url" maxLength={1024} placeholder="https://" value={player.photoUrl ?? ''} onChange={e => setPlayer({ ...player, photoUrl: e.target.value })}/></label>
         <label>Base price in lakhs<input required type="number" min={1} max={100000} value={player.base || ''} onChange={e => setPlayer({ ...player, base: Number(e.target.value) })}/></label>
-        {player.id && !data.players.find(item => item.id === player.id)?.active && <label className="admin-checkbox">
+        {!data.players.find(item => item.id === player.id)?.active && <label className="admin-checkbox">
           <input type="checkbox" checked={player.active} onChange={e => setPlayer({ ...player, active: e.target.checked })}/> Return to auction pool
         </label>}
-        <button className="primary" disabled={pending}>{player.id ? 'Save player' : 'Add player'}</button>
-        {player.id && <button type="button" disabled={pending} onClick={() => setPlayer(blankPlayer)}>New player</button>}
-        {player.id && data.players.find(item => item.id === player.id)?.active && <button type="button" disabled={pending}
-          onClick={() => {
-            if (!confirm(`Remove ${player.name} from future auctions?`)) return
+        <button className="primary" disabled={pending}>Save player</button>
+        <button type="button" disabled={pending} onClick={() => setPlayer(null)}>Cancel</button>
+        {data.players.find(item => item.id === player.id)?.active && <ConfirmAction label="Remove player" disabled={pending}
+          message={`Remove ${player.name} from future auctions?`} onConfirm={() => {
             void save(async () => {
               await fantasyRequest('/admin/players/' + player.id, 'DELETE')
-              setPlayer(blankPlayer)
+              setPlayer(null)
               await load()
             }, 'Player removed from future auctions.')
-          }}>Remove player</button>}
-      </form>
+          }}/>}
+      </form>}
     </div>}
 
     {data && tab === 'scores' && <PlayerScores matches={data.matches} rules={data.rules}/>}

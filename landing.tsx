@@ -1,0 +1,127 @@
+import {useState,useEffect,useRef, type ReactNode} from 'react'
+import {franchises,type Player} from './auction'
+import '@fontsource/barlow-condensed/latin-800.css'
+import '@fontsource/manrope/latin-500.css'
+import './landing.css'
+
+type Star = Player & {points:number|null}
+type Feed = {players:Star[],completed:number,live:number}
+const links = {home:'Home',players:'Players'}
+const features = ['Real-time multiplayer auctions','Custom auction rooms','Virtual budget management','Player profiles','Smart skip','Team rankings & scoreboards']
+function portrait(p:Star){return p.photoUrl && !/default|placeholder/i.test(p.photoUrl) ? p.photoUrl : ''}
+function Card({p}:{p:Star}){
+ const [failed,fail]=useState(false)
+ return <article className="collect" data-role={p.role} data-initials={p.name.split(" ").map(w=>w[0]).slice(0,2).join("")}>
+ {portrait(p)&&!failed?<img loading="lazy" referrerPolicy="no-referrer" src={portrait(p)} alt="" onLoad={e=>e.currentTarget.classList.add("loaded")} onError={()=>fail(true)}/>:<div className="monogram">{p.name.split(' ').map(w=>w[0]).slice(0,2)}</div>}
+ <strong>{p.name}</strong><small>{[p.role,p.nationality].filter(Boolean).join(' · ')}</small>
+ <b>₹{p.base} L {p.points!=null && ' · '+p.points+' pts'}</b>
+ </article>
+}
+function Counter({value}:{value:number}){
+ const [n,set]=useState(value)
+ useEffect(()=>{
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const t=performance.now()
+ let id=requestAnimationFrame(function frame(now){
+ const f=Math.min(1,Math.max(0,(now-t)/900))
+ set(Math.round(value*f))
+ if(f<1)id=requestAnimationFrame(frame)
+ })
+ return ()=>cancelAnimationFrame(id)
+ },[value])
+ return <strong>{n}</strong>
+}
+export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)=>void,profile?:string,children:ReactNode,invite:boolean}){
+ const [data,set]=useState<Feed|null>()
+ const [all,expand]=useState(false)
+ const [query,search]=useState('')
+ const [active,select]=useState('home')
+ const [menu,toggle]=useState(false)
+ const dialog=useRef<HTMLDialogElement>(null)
+
+
+ const ball=useRef<HTMLCanvasElement>(null)
+ function go(mode:string){toggle(false);onStart(mode);if(!profile)dialog.current?.showModal()}
+ useEffect(()=>{
+ fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))
+ if(!profile&&(invite||location.hash==='#account'||location.pathname==='/admin'))go('login')
+ const observer=new IntersectionObserver(entries=>entries.forEach(e=>{
+ if(e.isIntersecting){e.target.classList.add('shown');if(e.target.id)select(e.target.id)}
+ }),{rootMargin:'0px 0px -15%'})
+ document.querySelectorAll('.cinema section,#home').forEach(el=>observer.observe(el))
+ let dispose:(()=>void)|undefined,live=true
+ if(matchMedia('(min-width: 960px) and (prefers-reduced-motion: no-preference)').matches&&navigator.hardwareConcurrency>=4){
+ import('./ball').then(m=>{if(live&&ball.current)dispose=m.mount(ball.current)}).catch(()=>{})
+ }
+ return ()=>{live=false;dispose?.();observer.disconnect()}
+ },[])
+ const stars=data?.players.filter(portrait).sort((a,b)=>Number(portrait(b).includes("wisden.com"))-Number(portrait(a).includes("wisden.com")))??[]
+ const nav=Object.entries(links).map(([id,title])=><a key={id} href={'#'+id} aria-current={active===id?'location':undefined} onClick={e=>{if(profile){e.preventDefault();document.getElementById(id)?.scrollIntoView()}toggle(false)}}>{title}</a>)
+ const logo=<strong className="brand">CRIC<span>VERSE</span><em>IPL AUCTION</em></strong>
+ return <main className="cinema royal"><div className="showcase">
+ <div className="bar">{logo}<nav className={menu?'opened':''}>{nav}</nav>
+ {profile?<button onClick={()=>go('dashboard')}>{profile} · Dashboard</button>:<><button className="plain" onClick={()=>go('login')}>Login</button><button className="launch" onClick={()=>go('register')}>Sign up →</button></>}
+ <button className="hamb" aria-label="Navigation" aria-expanded={menu} onClick={()=>toggle(!menu)}>☰</button></div>
+ <div id="home" onPointerMove={e=>{
+   if(e.pointerType!=='mouse'||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+   const box=e.currentTarget.getBoundingClientRect()
+   const style=e.currentTarget.style
+   style.setProperty('--yaw',((e.clientX-box.left)/box.width-.5)*3+'deg')
+   style.setProperty('--dx',((e.clientX-box.left)/box.width-.5)*20+'px')
+   style.setProperty('--dy',((e.clientY-box.top)/box.height-.5)*10+'px')
+ }} onPointerLeave={e=>{
+   e.currentTarget.style.removeProperty('--yaw')
+   e.currentTarget.style.removeProperty('--dx')
+   e.currentTarget.style.removeProperty('--dy')
+ }}>
+
+ <div className="intro">
+   <small>CRICKET · MULTIPLAYER</small>
+   <h1>IPL<br/><span>Auction</span></h1>
+   <strong>Own the franchise.</strong><p>Bid against friends and build your dream cricket squad.</p>
+   <button className="launch" onClick={()=>go('create')}>Play now　→</button>
+   <div className="figures">{Object.entries({'Players':data?.players.length,'Teams':franchises.length,'Live rooms':data?.live}).map(([label,n])=>n!=null&&<div key={label}><Counter value={n}/>{label}</div>)}</div>
+ </div>
+ <button className="pool-link" onClick={()=>document.getElementById('players')?.scrollIntoView()}>
+ {stars.slice(0,3).map(p=><img key={p.id} src={portrait(p)} alt="" onError={e=>e.currentTarget.hidden=true}/>)}<span>Explore players　↗</span></button>
+ <div className="poster"><CricketScene/>
+ <canvas ref={ball} width="96" height="96" aria-hidden="true"/></div>
+ <aside className="rail">
+ {['Create Room','Join Room'].map((title,i)=><button className="tile" key={title} onClick={()=>go(i?'join':'create')}>
+ <img src={i?'/hall.webp':'/gavel.webp'} alt=""/><span><strong>{title}</strong>{i?'Enter with a code':'Host a private auction'}</span><b>↗</b></button>)}
+
+ </aside></div></div>
+ <section id="players"><small>IPL auction pool</small><h2>The stars are up for auction</h2>
+ {data?<><button onClick={()=>expand(!all)}>{all?'Show featured':'View all players'}</button> {all&&<input aria-label="Find player" placeholder="Find player" value={query} onChange={e=>search(e.target.value)}/>}
+ <div className="cards">{(all?data.players.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())):(stars.length?stars:data.players).slice(0,5)).map(p=><Card key={p.id} p={p}/>)}</div></>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <button onClick={()=>location.reload()}>Reload</button></p>}</section>
+ <section className="features">{features.map((title,i)=><article key={title}><img loading="lazy" src={'/'+['hall','shield','purse','helmet','delivery','podium'][i]+'.webp'} alt=""/><h3>{title}</h3></article>)}</section>
+ <footer>{logo}<nav>{nav}</nav><p>© {new Date().getFullYear()} CRICVERSE · Unofficial multiplayer cricket auction simulation. No IPL affiliation.</p></footer>
+ <dialog ref={dialog} aria-label="Account"><button aria-label="Close" onClick={()=>dialog.current?.close()}>×</button>{children}</dialog>
+ </main>
+}
+
+
+
+
+function CricketScene(){
+ const stage=useRef<HTMLDivElement>(null)
+ useEffect(()=>{
+   const observer=new IntersectionObserver(([entry])=>{
+     entry.target.classList.toggle('paused',!entry.isIntersecting)
+   })
+   if(stage.current)observer.observe(stage.current)
+   return ()=>observer.disconnect()
+ },[])
+ return <div ref={stage} className="cricket-scene" role="img" aria-label="Cricket batter with a red ball and gold auction hammer in a floodlit stadium">
+   <div className="depth arena"><div className="lights"/></div>
+   <div className="depth athlete">
+     <div className="breathing"><div className="blade"/><div className="batter"/></div>
+   </div>
+   <div className="base"/>
+   <div className="depth hammer"><div className="mallet"/></div>
+   <div className="depth cricket-ball"><div className="leather"/></div>
+   <div className="embers">{Array.from({length:14},(_,i)=>
+     <i key={i} style={{left:(12+i*29%76)+'%',bottom:(i*17%55)+'%',animationDelay:-i*.83+'s',animationDuration:4+i%4+'s'}}/>
+   )}</div>
+ </div>
+}

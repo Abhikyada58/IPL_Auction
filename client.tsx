@@ -1,13 +1,15 @@
+import { ConfirmAction } from './confirm-action'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { io, type Socket } from 'socket.io-client'
-import { bidTimer, isLiveAuction, nextBid, type Room } from './auction'
+import { bidIncrements, bidTimer, holdsHighestBid, isLiveAuction, nextBid, type BidIncrement, type Room } from './auction'
 import { FranchisePicker } from './franchise-picker'
 import { AdminPanel, fantasyRequest, RoomStandings, Rules } from './fantasy-ui'
 import type { ScoringRule } from './fantasy'
 import { PlayerCard } from './game-ui'
 import { TeamBadge } from './team-badge'
 import './style.css'
+import { Landing } from './landing'
 
 type RoomSnapshot = Room & { serverTime?: number }
 type Reply<T> = { data?: T; error?: string }
@@ -116,6 +118,9 @@ function App() {
     })
     socket.on('connect_error', err => setError(err.message))
     socket.on('snapshot', receive)
+    socket.on('auction:complete', (finished: Room) => {
+      setSaved(previous => previous?.map(item => item.code === finished.code ? finished : item))
+    })
     socket.on('room:exited', (code: string) => clearRoom(code))
     socket.on('fantasy:updated', () => setFantasyRevision(previous => previous + 1))
     return () => { socket.disconnect(); socketRef.current = null }
@@ -128,6 +133,22 @@ function App() {
     if (reply.error) throw new Error(reply.error)
     return reply.data as T
   }
+
+  const watchSaved = saved?.some(item => item.phase !== 'complete') ?? false
+  useEffect(() => {
+    if (!watchSaved || !ready) return
+    let current = true
+    const timer = window.setInterval(async () => {
+      try {
+        const rooms = await send<Room[]>('myTeams', {})
+        if (current) setSaved(previous => previous && rooms.map(item => {
+          const cached = previous.find(entry => entry.code === item.code)
+          return cached && cached.version > item.version ? cached : item
+        }))
+      } catch { /* The next refresh retries an interrupted connection. */ }
+    }, 8000)
+    return () => { current = false; window.clearInterval(timer) }
+  }, [watchSaved, ready])
 
   async function run(work: () => Promise<void>) {
     setPending(true)
@@ -195,17 +216,68 @@ function App() {
   const player = room?.pool[room.index]
   const seconds = Math.max(0, Math.ceil(((localDeadline.current ?? now) - now) / 1000))
 
+  const hasSkipped = room?.skipped?.includes(uid) ?? false
+  const committedBid = room ? holdsHighestBid(room, uid) : false
+  const participantCount = room ? Object.entries(room.members).filter(([, manager]) =>
+    manager.team && !manager.exited).length : 0
+  const skipCount = room?.skipped?.filter(id => !room.members[id]?.exited).length ?? 0
   const bidBlock = !ready ? 'Reconnecting to the auction.' :
     !seconds ? 'Bidding has closed for this lot.' :
     !myTeam ? 'Choose a franchise before bidding.' :
+    hasSkipped ? 'You skipped this player.' :
     room?.bid && room.bid.team === member?.team ? 'Your franchise already leads.' :
-    room && nextBid(room) > myTeam.purse ? 'Your remaining purse is too low for the next bid.' : ''
+    room && nextBid(room, bidIncrements[0]) > myTeam.purse ? 'Your remaining purse is too low for the next bid.' : ''
 
-  return <main className={!session && !loading ? "landing" : undefined}>
+  function placeBid(increase?: BidIncrement) {
+    if (!room) return
+    action('bid', { version: room.version, id: crypto.randomUUID(), increase })
+  }
+
+
+  const [intent, setIntent] = useState('')
+  useEffect(() => {
+    if (!session || !['create','join'].includes(intent) || room || adminPage) return
+    const field = document.querySelector<HTMLInputElement>(intent === 'join' ? '#join-code' : '[name=roomName]')
+    field?.focus()
+    if (field) setIntent('')
+  }, [session, intent, room])
+
+  const [home, setHome] = useState(location.hash === "#home")
+  useEffect(() => {
+    const change = () => setHome(location.hash === "#home")
+    window.addEventListener("hashchange", change)
+    return () => window.removeEventListener("hashchange", change)
+  }, [])
+  if (!loading && (!session || (home && !adminPage))) return <Landing
+    profile={session ? name || "Manager" : undefined} invite={!!initialCode} onStart={(mode) => {
+    setHome(false)
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+    if (session) {
+      setSaved(undefined)
+      if (mode !== 'dashboard' && room && !isLiveAuction(room)) clearRoom(room.code)
+    }
+    setRegistering(mode !== 'login')
+    setIntent(mode)
+    setError('')
+  }}>
+    <form id="account" onSubmit={authenticate}>
+        {error && <p role="alert">{error}</p>}<h2>{registering ? 'Create your account' : 'Sign in'}</h2>
+        <label>Email<input type="email" autoComplete="username" required maxLength={254}
+          value={email} onChange={e => setEmail(e.target.value)}/></label>
+        <label>Password<input type="password" autoComplete={registering ? 'new-password' : 'current-password'}
+          required minLength={8} maxLength={128} value={password} onChange={e => setPassword(e.target.value)}/></label>
+        <button className="primary" disabled={pending}>{registering ? 'Register' : 'Sign in'}</button>
+        <button type="button" disabled={pending} onClick={() => { setRegistering(!registering); setError('') }}>
+          {registering ? 'Already registered? Sign in' : 'Create an account'}
+        </button>
+      </form>
+  </Landing>
+
+  return <main>
     <header className="masthead">
       <strong className="wordmark">CRIC<span>VERSE</span></strong>
-      {!session && !loading && <a className="game-link" href="#account">Play now</a>}
       {session && <nav aria-label="Game navigation">
+        <a className="game-link" href="/#home">Home</a>
         {adminPage ? <a className="game-link" href="/">Auction rooms</a> : <button onClick={() => {
           activeRoom.current = ''
           localStorage.removeItem('cricverse-room')
@@ -225,25 +297,7 @@ function App() {
     </header>
     {error && <p className="message" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {loading ? <p>Restoring session…</p> : !session ? <section className="hero">
-      <div className="game-cover">
-        <div className="cover-title">
-          <h1>Own the team. Rule the auction.</h1>
-        </div>
-        <img src="/ipl-franchise-poster.webp" width={1450} height={967} alt="All ten IPL franchises: CSK, MI, RCB, GT, KKR, RR, SRH, DC, PBKS, and LSG." fetchPriority="high"/>
-      </div>
-      <form id="account" onSubmit={authenticate}>
-        <h2>{registering ? 'Create your account' : 'Sign in'}</h2>
-        <label>Email<input type="email" autoComplete="username" required maxLength={254}
-          value={email} onChange={e => setEmail(e.target.value)}/></label>
-        <label>Password<input type="password" autoComplete={registering ? 'new-password' : 'current-password'}
-          required minLength={8} maxLength={128} value={password} onChange={e => setPassword(e.target.value)}/></label>
-        <button className="primary" disabled={pending}>{registering ? 'Register' : 'Sign in'}</button>
-        <button type="button" disabled={pending} onClick={() => { setRegistering(!registering); setError('') }}>
-          {registering ? 'Already registered? Sign in' : 'Create an account'}
-        </button>
-      </form>
-    </section> : adminPage ? session.admin ? <AdminPanel/> : <p role="alert">Administrator access required.</p> : saved ? <section>
+    {loading ? <p className="session-loading" role="status">Restoring session…</p> : !session ? null : adminPage ? session.admin ? <AdminPanel/> : <p role="alert">Administrator access required.</p> : saved ? <section>
       <h1>My Teams</h1>
       {saved.length === 0 && <p>Your rooms and squads will appear here.</p>}
       {saved.map(item => {
@@ -254,9 +308,9 @@ function App() {
           <h2>{item.name} {team && <small>{team}</small>}</h2>
           <p>{item.phase === 'complete' ? 'Auction complete' : item.phase === 'waiting' ? 'Waiting lobby' : exited ? 'Exited · Results available after the auction' : 'Auction in progress'}</p>
           {squad && <><p>{money(squad.purse)} remaining</p><ul>{squad.squad.map(p => <li key={p.id}>{p.name} · {money(p.price)}</li>)}</ul></>}
-          <button disabled={pending || !ready || exited} onClick={() => void run(async () =>
+          <button className={item.phase === 'complete' ? 'primary' : undefined} disabled={pending || !ready || exited} onClick={() => void run(async () =>
             open(await send<RoomSnapshot>('action', { type: 'join', code: item.code, name: item.members[uid].name }), item.members[uid].name)
-          )}>Open room</button>
+          )}>{item.phase === 'complete' ? 'View Scoreboard' : exited ? 'Scoreboard pending' : 'Open room'}</button>
         </article>
       })}
     </section> : !room ? <section>
@@ -289,7 +343,7 @@ function App() {
           void run(async () => open(await send<RoomSnapshot>('action', { type: 'join', code, name })))
         }}>
           <h2>Join Room</h2>
-          <label>Six-character room code<input maxLength={6} minLength={6} required value={code} onChange={e => setCode(e.target.value.toUpperCase())}/></label>
+          <label>Six-character room code<input id="join-code" maxLength={6} minLength={6} required value={code} onChange={e => setCode(e.target.value.toUpperCase())}/></label>
           <button className="primary" disabled={pending || !ready || name.trim().length < 2}>Join room</button>
         </form>
       </div>
@@ -303,7 +357,8 @@ function App() {
           await navigator.clipboard.writeText(invite.href)
           setNotice('Invite link copied.')
         })}>Copy invite</button>
-        <button className="exit-room" disabled={pending || !ready} onClick={() => exitRoom(room)}>Exit Room</button>
+        <ConfirmAction label="Exit Room" disabled={pending || !ready} onConfirm={() => exitRoom(room)}
+          message={isLiveAuction(room) ? 'Leave the live auction? Your saved results will be available after it finishes.' : undefined}/>
         </div>
       </div>
       <Rules rules={rules}/>
@@ -323,15 +378,14 @@ function App() {
           {room.host === uid && <button className="primary" disabled={pending || !ready ||
             Object.keys(room.teams).length !== room.limit || Object.values(room.members).some(m => !m.ready || !m.team)} onClick={() => action('start')}>Start Auction</button>}
         </div>
-      </section> : <div className="grid auction">
+      </section> : room.phase !== 'complete' && <div className="grid auction">
         <section className="stage">
-          {room.phase === 'complete' ? <h2>Auction Complete</h2> : <>
             <div className="auction-header"><p className="eyebrow">LOT {room.index + 1} / {room.pool.length}</p>
               <span className="live-state">{room.bidSeconds ?? bidTimer.default}s per player · {room.phase === 'bidding' ? 'Live bidding' : 'Lot closed'}</span></div>
             {player && <PlayerCard key={player.id} player={player} rules={rules} revision={fantasyRevision}/>}
             {room.phase === 'bidding' ? <>
               <div className="bid-console">
-                <div className="countdown" data-urgent={seconds <= 3} aria-label={seconds + ' seconds remaining'}>
+                <div className="countdown" style={{backgroundImage: `radial-gradient(circle closest-side, white 85%, transparent 87%), conic-gradient(currentColor ${Math.min(100,100*seconds/(room.bidSeconds ?? bidTimer.default))}%, var(--elevated) 0)`}} data-urgent={seconds <= 3} aria-label={seconds + ' seconds remaining'}>
                   <span key={seconds}>{String(seconds).padStart(2, '0')}</span><small> seconds</small>
                 </div>
                 <div className="highest-bid" key={room.bid?.amount ?? 'open'}>
@@ -339,28 +393,43 @@ function App() {
                     : <span>Opening bid available</span>}
                 </div>
               </div>
-              <button className="primary bid" disabled={pending || Boolean(bidBlock)}
-                onClick={() => action('bid', { version: room.version, id: crypto.randomUUID() })}>Bid {money(nextBid(room))}</button>
+              {room.bid ? <div className="bid-options" role="group" aria-label="Raise the highest bid">
+                {bidIncrements.map(increase => {
+                  const total = nextBid(room, increase)
+                  return <button key={increase} type="button" className="primary"
+                    disabled={pending || Boolean(bidBlock) || !myTeam || total > myTeam.purse}
+                    onClick={() => placeBid(increase)}>
+                    <strong>+{money(increase)}</strong>
+                    <span>Bid {money(total)}</span>
+                  </button>
+                })}
+              </div> : <button type="button" className="primary bid" disabled={pending || Boolean(bidBlock)}
+                onClick={() => placeBid()}>Bid {money(nextBid(room))}</button>}
+              <div className="skip-controls">
+                <button type="button" disabled={pending || !ready || !seconds || !myTeam || hasSkipped || committedBid}
+                  onClick={() => action('skip', { lot: room.index })}>{hasSkipped ? 'Skipped' : 'Skip Player'}</button>
+                <span role="status">{skipCount}/{participantCount} skipped{committedBid && ' · Your highest bid is committed'}</span>
+              </div>
               {bidBlock && <p className="bid-status" role="status">{bidBlock}</p>}
             </> : <div className={'result ' + room.phase} role="status">
               <strong>{room.phase.toUpperCase()}</strong>
               {room.bid && <span><TeamBadge team={room.bid.team}/> {money(room.bid.amount)}</span>}
             </div>}
-          </>}
         </section>
         <section className="panel"><h2>Franchise Squads</h2>
-          {myTeam && <div className="purse"><span>Your remaining purse</span><strong>{money(myTeam.purse)}</strong></div>}
+          {myTeam && <div className="purse"><span>Your remaining purse</span><strong>{money(myTeam.purse)}</strong><progress aria-label="Remaining purse" value={myTeam.purse} max={room.budget}/></div>}
           {Object.entries(room.teams).map(([team, squad]) => <details key={team} open={team === member?.team || undefined}>
             <summary>{team} · {money(squad.purse)} left · {squad.squad.length} players</summary>
             <ul>{squad.squad.map(p => <li key={p.id}>{p.name} · {p.role} · {money(p.price)}</li>)}</ul>
           </details>)}
         </section>
       </div>}
-      <RoomStandings key={room.code} code={room.code} revision={fantasyRevision + squadRevision + (room.phase === 'waiting' ? room.version : 0)} myTeam={member?.team}/>
+      <RoomStandings key={room.code} code={room.code} complete={room.phase === 'complete'} revision={fantasyRevision + squadRevision + (room.phase === 'waiting' ? room.version : 0)} myTeam={member?.team}/>
     </>}
   </main>
 }
 
 const root = createRoot(document.getElementById('root')!)
 root.render(<App/>)
+
 

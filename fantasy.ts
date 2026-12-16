@@ -15,6 +15,7 @@ export type Standing = {
   team: Franchise
   rank: number
   movement?: number
+  hasPublishedScores?: boolean
   total: number
   players: { id: string; name: string; points: number }[]
 }

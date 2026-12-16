@@ -84,3 +84,5 @@ revoke all on public.fantasy_scoring, public.fantasy_matches, public.fantasy_per
 
 alter table public.auction_players add column if not exists nationality text;
 alter table public.auction_players add column if not exists photo_url text;
+
+alter table public.auction_players add column if not exists source_data jsonb;
