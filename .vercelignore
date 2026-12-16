@@ -1,0 +1,6 @@
+.env
+.env.*
+*.sql
+tests/
+dist/
+node_modules/

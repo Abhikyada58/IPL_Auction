@@ -4,5 +4,5 @@
     "jsx": "react-jsx", "strict": true, "skipLibCheck": true, "esModuleInterop": true,
     "noEmit": true, "types": ["node", "vite/client"]
   },
-  "include": ["*.ts", "*.tsx"]
+  "include": ["*.ts", "*.tsx", "api/*.ts"]
 }

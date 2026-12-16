@@ -36,9 +36,13 @@ export function FranchisePicker({ room, userId, disabled, onSelect }: {
       available: !selected && !full && !noSlot }
   })
 
-  return <WorksWheel items={items} selected={current} disabled={disabled}
-    onSelect={code => {
-      const team = franchises.find(franchise => franchise === code)
+  return <select aria-label="Select franchise" value={current ?? ''} disabled={disabled}
+    onChange={event => {
+      const team = franchises.find(code => code === event.currentTarget.value)
       if (team) onSelect(team)
-    }}/>
+    }}>
+    <option value="" disabled>Select franchise</option>
+    {items.map(item => <option key={item.code} value={item.code} disabled={!item.available}
+      title={item.status}>{item.code}</option>)}
+  </select>
 }

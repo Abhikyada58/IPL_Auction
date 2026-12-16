@@ -1,5 +1,6 @@
 import { BrowserRouter, Link, Navigate, Route, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { PageTransition } from './page-transition'
+import { AuctionGallery } from './auction-gallery'
 import { LoadingIndicator, Modal, Toast, ConfirmAction } from './confirm-action'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -122,7 +123,7 @@ function App() {
       return
     }
     const accountId = session.id
-    const socket = io()
+    const socket = io(import.meta.env.PROD ? { transports: ['websocket'] } : {})
     socketRef.current = socket
     let syncing: string | undefined
     let restoring = false
@@ -551,6 +552,7 @@ function App() {
       {member ? <RoomStandings key={room.code} code={room.code} complete={room.phase==='complete'} revision={fantasyRevision+squadRevision} myTeam={member.team}/> : <p>Scoreboards are for room members.</p>}
     </section>
     : <>
+      {room.phase === 'waiting' && <AuctionGallery />}
       <div className="roomline">
         <div><h1>{room.name}</h1><p>{ready ? 'Connected' : 'Reconnecting…'} · Room {room.code}</p></div>
         <div className="controls">
@@ -566,10 +568,6 @@ function App() {
       </div>
       <Rules rules={rules}/>
       {room.phase === 'waiting' ? <section className="panel lobby">
-        <h2>Waiting Lobby</h2>
-        <p>{Object.keys(room.teams).length}/{room.limit} franchises · {room.squadLimit && <>{room.squadLimit} players per team · </>}{money(room.budget)} starting purse · {room.bidSeconds ?? bidTimer.default}s per player</p>
-        <FranchisePicker room={room} userId={uid} disabled={pending || !ready}
-          onSelect={team => action('team', { team })}/>
         <ul className="roster">{Object.entries(room.members).map(([id, m]) => <li key={id}>
           {m.team ? <TeamBadge team={m.team}/> : <span className="manager-avatar" aria-hidden="true">{m.name.charAt(0).toUpperCase()}</span>}
           <div><strong>{m.name}</strong><small>{m.team ?? 'Selecting franchise'}{room.host === id ? ' · Host' :
@@ -577,6 +575,8 @@ function App() {
           <span className="ready-state" data-ready={m.ready}>{m.ready ? 'Ready' : 'Not ready'}</span>
         </li>)}</ul>
         <div className="controls">
+          <FranchisePicker room={room} userId={uid} disabled={pending || !ready}
+            onSelect={team => action('team', { team })}/>
           <button disabled={!member?.team || pending || !ready} onClick={() => action('ready', { ready: !member?.ready })}>{member?.ready ? 'Undo ready' : 'Ready up'}</button>
           {room.host === uid && <button className="primary" disabled={pending || !ready ||
             Object.keys(room.teams).length !== room.limit || Object.values(room.members).some(m => !m.ready || !m.team)} onClick={() => action('start')}>Start Auction</button>}

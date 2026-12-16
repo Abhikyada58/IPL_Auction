@@ -5,11 +5,11 @@ import { createServer } from 'node:http'
 import { randomInt } from 'node:crypto'
 import { resolve } from 'node:path'
 import { Server } from 'socket.io'
-import { installAuth } from './auth'
-import { fantasyApi } from './fantasy-api'
+import { installAuth } from './auth.js'
+import { fantasyApi } from './fantasy-api.js'
 import pg from 'pg'
 import { z } from 'zod'
-import { resultDurationMs, advance, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, isLiveAuction, nextBid, settleIfUncontested, type Room } from './auction'
+import { resultDurationMs, advance, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, isLiveAuction, nextBid, settleIfUncontested, type Room } from './auction.js'
 
 const config = z.object({
   DATABASE_URL: z.string().min(1), PORT: z.coerce.number().default(3000)
@@ -19,6 +19,9 @@ const db = new pg.Pool({ connectionString: config.DATABASE_URL, connectionTimeou
 db.on('error', error => console.error('Idle database connection failed', error.message))
 const app = express()
 const server = createServer(app)
+export default server
+const onVercel = process.env.VERCEL === '1'
+if (onVercel) app.set('trust proxy', 1)
 const io = new Server(server, { maxHttpBufferSize: 8192 })
 class RuleError extends Error {}
 function requireRule(condition: unknown, message: string): asserts condition {
@@ -237,18 +240,41 @@ io.on('connection', socket => {
 
   handle('deleteRoom', async data => {
     const code = codeSchema.parse(data)
-    const members = await transaction(async client => {
-      const locked = await client.query<{state: Room}>(
-        'select state from public.auction_rooms where code = $1 for update', [code])
-      const room = locked.rows[0]?.state
-      requireRule(room && (room.creator ?? room.host) === uid && room.members[uid],
-        'Only the room owner can delete this room.')
-      requireRule(room.phase === 'waiting' || room.phase === 'complete', 'Live auctions cannot be deleted.')
-      // auction_bid_requests.room_code cascades. Accounts and the player pool are shared.
-      const deleted = await client.query('delete from public.auction_rooms where code = $1', [code])
-      requireRule(deleted.rowCount === 1, 'Room was not deleted. Please retry.')
-      return Object.keys(room.members)
-    })
+    // Lock only an owned room. Keep the player pool and bid history inside Postgres.
+    // A single implicit transaction commits before the pool resolves this query.
+    const started = performance.now()
+    let members: string[]
+    try {
+      const result = await db.query<{phase: Room['phase']; members: string[] | null}>(
+        `with owned as materialized (
+           select code, state->>'phase' as phase
+           from public.auction_rooms
+           where code = $1 and coalesce(state->>'creator', state->>'host') = $2::text
+             and (state->'members') ? $2::text
+           for update nowait
+         ), removed as (
+           delete from public.auction_rooms r using owned
+           where r.code = owned.code and owned.phase in ('waiting','complete')
+           returning r.state->'members' as participants
+         )
+         select owned.phase,
+           (select array(select jsonb_object_keys(participants)) from removed) as members
+         from owned`, [code, uid])
+      const row = result.rows[0]
+      requireRule(row, 'Only the room owner can delete this room.')
+      requireRule(row.phase === 'waiting' || row.phase === 'complete', 'Live auctions cannot be deleted.')
+      requireRule(row.members, 'Room was not deleted. Please retry.')
+      members = row.members
+    } catch (error) {
+      if (error instanceof RuleError) throw error
+      const failure = error as {code?:string; message?:string}
+      console.warn('Room deletion failed', {code, elapsedMs: Math.round(performance.now()-started),
+        reason: failure.code ?? failure.message})
+      if (failure.code === '55P03') throw new RuleError('This room is being updated. Please retry in a moment.')
+      if (failure.code === '57014' || failure.message === 'Query read timeout')
+        throw new RuleError('Database response timed out. Check My Teams before retrying.')
+      throw error
+    }
     io.to([code, ...members.map(id => 'account:' + id)]).emit('room:deleted', code)
     io.in(code).socketsLeave(code)
     return {code}
@@ -417,18 +443,20 @@ io.on('connection', socket => {
   })
 })
 
-// Recover previously abandoned auctions without waiting for their next deadline.
-const abandoned = await db.query(`select code from public.auction_rooms
-  where state->>'phase' in ('bidding','sold','unsold')
-  and not exists (select 1 from jsonb_each(state->'members') m
-    where m.value->>'exited' is distinct from 'true')`)
-for (const {code} of abandoned.rows) {
-  await mutate(code, async (room, _client, now) => advance(room, now))
+async function recoverAuctions() {
+  // Recover previously abandoned auctions without waiting for their next deadline.
+  const abandoned = await db.query(`select code from public.auction_rooms
+    where state->>'phase' in ('bidding','sold','unsold')
+    and not exists (select 1 from jsonb_each(state->'members') m
+      where m.value->>'exited' is distinct from 'true')`)
+  for (const {code} of abandoned.rows) {
+    await mutate(code, async (room, _client, now) => advance(room, now))
+  }
 }
 
 let ticking = false
 const worker = setInterval(async () => {
-  if (ticking) return
+  if (ticking || (onVercel && !io.engine.clientsCount)) return
   ticking = true
   try {
     const { rows } = await db.query('select code from public.auction_rooms where deadline <= $1 order by deadline limit 100', [new Date()])
@@ -441,6 +469,9 @@ const worker = setInterval(async () => {
   finally { ticking = false }
 }, 250)
 worker.unref()
-await db.query('select 1 from public.auction_rooms limit 1')
-server.listen(config.PORT, process.env.AUCTION_BIND_HOST, () => console.log('CRICVERSE listening on port', config.PORT))
+if (!onVercel) {
+  await recoverAuctions()
+  await db.query('select 1 from public.auction_rooms limit 1')
+  server.listen(config.PORT, process.env.AUCTION_BIND_HOST, () => console.log('CRICVERSE listening on port', config.PORT))
+}
 

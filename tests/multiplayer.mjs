@@ -23,10 +23,14 @@ async function query(sql,args=[]){
  if(sql.includes('as accounts,'))return rows({accounts:1,rooms:rooms.size,live:0,completed:0})
  if(sql.includes('select id,password_hash'))return rows({id:'qa-test',password_hash:'fixture:'+scryptSync('qa-password','fixture',64).toString('hex')})
  if(sql.includes('delete from public.auction_rooms')){
+   if(!room || (room.creator??room.host)!==uid || !room.members[uid])return rows()
+   const phase=room.phase
+   if(!['waiting','complete'].includes(phase))return rows({phase,members:null})
    deletes++
    await sleep(350)
-   if(rejectDelete)return rows()
-   return rooms.delete(code)?rows({}):rows()
+   if(rejectDelete)throw Object.assign(new Error('busy'),{code:'55P03'})
+   rooms.delete(code)
+   return rows({phase,members:Object.keys(room.members)})
  }
  if(sql.includes('order by code'))return rows(...[...rooms.values()].filter(item=>item.members[code]).map(state=>({state})))
  if(sql.includes('select state from public.auction_rooms') && sql.includes('members'))return room?.members[uid]?rows({state:room}):rows()
@@ -73,6 +77,34 @@ process.env.PORT='19876'
 process.env.DATABASE_URL='postgres://localhost/test'
 await import('../server.ts')
 const base='http://127.0.0.1:19876'
+if(process.argv.includes('--delete-room')){
+ const {io}=await import('socket.io-client')
+ const client=n=>io(base,{forceNew:true,extraHeaders:{Cookie:'cricverse_session='+String(n).repeat(64)}})
+ const owner=client(1), peer=client(2)
+ const send=(socket,event,data)=>socket.timeout(3000).emitWithAck(event,data)
+ const {data:{code}}=await send(owner,'create',{name:'Deletion test',manager:'Owner',limit:2,budget:500})
+ await send(peer,'action',{type:'join',code,name:'Guest'})
+ const events=[]
+ peer.on('room:deleted',id=>events.push(id))
+ const remove=socket=>send(socket,'deleteRoom',code)
+ assert.match((await remove(peer)).error,/owner/)
+ rooms.get(code).phase='bidding'
+ assert.match((await remove(owner)).error,/Live auctions/)
+ rooms.get(code).phase='waiting'
+ rejectDelete=true
+ assert.match((await remove(owner)).error,/being updated/)
+ assert(rooms.has(code))
+ assert.deepEqual(events,[])
+ rejectDelete=false
+ assert.equal((await remove(owner)).data.code,code)
+ await sleep(100)
+ assert.deepEqual(events,[code])
+ assert(!rooms.has(code))
+ console.log('PASS owner checks, live protection, lock contention, retry and participant notification')
+ owner.disconnect()
+ peer.disconnect()
+ process.exit(0)
+}
 if(process.argv.includes('--late-bid')){
  const {io}=await import('socket.io-client')
  const {createHash}=await import('node:crypto')
