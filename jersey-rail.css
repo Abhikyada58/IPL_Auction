@@ -6,6 +6,7 @@
 .hangers::before{content:'';position:absolute;left:1%;right:1%;top:18px;height:10px;border-radius:4px;background:linear-gradient(#555,#ddd 27%,#fff 37%,#999 55%,#444);box-shadow:0 4px 8px #0002}
 .royal .hangers .kit,.royal .hangers .kit:hover:enabled{display:block;position:relative;flex:1 1 0;height:calc(24cqw + 55px);padding:0;border:none;background:none;box-shadow:none;transform:none;transition:flex-grow .5s cubic-bezier(.22,.75,.25,1);perspective:1000px;color:var(--ink);overflow:visible}
 .royal .hangers button.kit[aria-expanded=true]:enabled{flex-grow:3.6;z-index:2}
+.kit-swing{position:absolute;inset:0;transform-origin:50% 23px;transform-style:preserve-3d}
 .hook{position:absolute;top:12px;left:50%;width:16px;height:18px;border:2px solid #888;border-bottom-color:transparent;border-left-color:transparent;border-radius:50%;transform:translateX(-94%) rotate(-25deg)}
 .hook:after{content:'';position:absolute;width:2px;height:20px;background:#888;left:6px;top:13px;transform:rotate(25deg)}
 .garment{position:absolute;top:44px;left:50%;width:21cqw;height:24cqw;transform:translateX(-50%) rotateY(72deg);transform-style:preserve-3d;transform-origin:center top;transition:transform .64s cubic-bezier(.2,.75,.24,1)}
