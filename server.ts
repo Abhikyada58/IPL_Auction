@@ -9,7 +9,7 @@ import { installAuth } from './auth'
 import { fantasyApi } from './fantasy-api'
 import pg from 'pg'
 import { z } from 'zod'
-import { advance, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, isLiveAuction, nextBid, settleIfUncontested, type Room } from './auction'
+import { resultDurationMs, advance, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, isLiveAuction, nextBid, settleIfUncontested, type Room } from './auction'
 
 const config = z.object({
   DATABASE_URL: z.string().min(1), PORT: z.coerce.number().default(3000)
@@ -32,7 +32,7 @@ app.use(helmet({ contentSecurityPolicy: { directives: {
 const session = installAuth(app, io, db)
 app.use('/api/fantasy', fantasyApi(db, session, () => io.emit('fantasy:updated')))
 app.use(express.static(resolve('dist')))
-app.get(['/', '/admin'], (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(resolve('dist/index.html')))
+app.get(['/', '/admin', '/login', '/signup', '/teams', '/teams/*path'], (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(resolve('dist/index.html')))
 
 const codeSchema = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6}$/)
 const nameSchema = z.string().trim().min(2).max(32)
@@ -80,30 +80,82 @@ async function ensureAvailable(client: pg.PoolClient, userIds: string[], exceptC
     `${userIds.length === 1 ? 'You are' : 'A participant is'} already in live room ${conflict.code}. Exit that room or wait for its auction to finish.`)
 }
 
-async function mutate(code: string, apply: (room: Room, client: pg.PoolClient, now: number) => Promise<boolean>) {
+// Single auction server: admit actions in arrival order before any pool or row-lock wait.
+type BidKey = { uid: string; id: string }
+type Mutation = (room: Room, client: pg.PoolClient, now: number) => Promise<boolean>
+const tails = new Map<string, Promise<void>>()
+const publishedDeadline = new Map<string, number>()
+function mutate(code: string, apply: Mutation, bid?: BidKey) {
+  const next = (tails.get(code) ?? Promise.resolve()).then(() => commitRoom(code, apply, bid))
+  const tail = next.then(cleanup, cleanup)
+  tails.set(code, tail)
+  function cleanup() {
+    if (tails.get(code) === tail) tails.delete(code)
+  }
+  return next
+}
+
+async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
   const result = await transaction(async client => {
-    const row = await client.query('select state from public.auction_rooms where code = $1 for update', [code])
+    // One round trip locks the room and reserves the id. Validation errors roll both back.
+    const row = bid ? await client.query<{ state: Room; reserved: boolean }>(
+      `with locked as materialized (
+         select code,state from public.auction_rooms where code=$1 for update
+       ), reservation as (
+         insert into public.auction_bid_requests(room_code,user_id,request_id)
+         select code,$2::uuid,$3::uuid from locked where true on conflict do nothing returning request_id
+       ) select state, exists(select 1 from reservation) as reserved from locked`,
+      [code, bid.uid, bid.id]) : await client.query<{ state: Room; reserved?: boolean }>(
+      'select state from public.auction_rooms where code = $1 for update', [code])
     requireRule(row.rowCount, 'Room not found.')
-    const room: Room = row.rows[0].state
-    const now = (await client.query<{ now: Date }>('select clock_timestamp() as now')).rows[0].now.getTime()
-    const sampledAt = performance.now()
-    const changed = await apply(room, client, now)
+    const room = row.rows[0].state
+    const previousPhase = room.phase
+    const previousDeadline = room.deadline
+    const now = Date.now()
+    // An exit can also call advance(). Protect that path as well as the deadline worker.
+    if (room.deadline !== null) {
+      room.deadline = Math.max(room.deadline, publishedDeadline.get(code) ?? 0)
+    }
+    const changed = row.rows[0].reserved === false ? false : await apply(room, client, now)
+    if (changed && room.deadline !== null &&
+        (room.phase !== previousPhase || (room.phase === 'bidding' && room.deadline !== previousDeadline))) {
+      room.deadline = room.phase === 'bidding' ? biddingDeadline(room, Date.now()) : Date.now() + resultDurationMs
+    }
     if (changed) {
       room.version++
       await client.query('update public.auction_rooms set state = $2, deadline = $3 where code = $1',
         [code, room, room.deadline === null ? null : new Date(room.deadline)])
     }
-    return { room, changed, now, sampledAt }
+    return { room, changed, previousPhase }
   })
-  // The persisted deadline and the timestamp sent to clients use the same database clock.
-  const serverTime = result.now + (performance.now() - result.sampledAt)
-  if (result.changed) io.to(code).emit('snapshot', result.room, serverTime)
+  const serverTime = Date.now()
+  if (result.changed) {
+    const room = result.room
+    // Anchor newly opened phases to the instant the committed state is published.
+    const opened = result.previousPhase !== room.phase && room.deadline !== null
+    if (opened) {
+      room.deadline = room.phase === 'bidding' ? biddingDeadline(room, serverTime) : serverTime + resultDurationMs
+      publishedDeadline.set(code, room.deadline)
+    } else publishedDeadline.delete(code)
+    io.to(code).emit('snapshot', room, serverTime)
+    if (opened) {
+      // Keep the indexed deadline and JSON in sync without another round trip on ordinary bids.
+      try {
+        await db.query(
+          `update public.auction_rooms set deadline=$2,
+           state=jsonb_set(state,'{deadline}',to_jsonb($3::bigint))
+           where code=$1 and (state->>'version')::bigint=$4`,
+          [code, new Date(room.deadline!), room.deadline, room.version])
+        publishedDeadline.delete(code)
+      } catch (error) { console.error('Could not persist publication deadline', code, error) }
+    }
+  }
   if (result.changed && result.room.phase === 'complete') {
     for (const id of Object.keys(result.room.members)) {
       io.to('account:' + id).emit('auction:complete', result.room)
     }
   }
-  return { ...result.room, serverTime }
+  return { ...result.room, serverTime: Date.now() }
 }
 
 io.on('connection', socket => {
@@ -114,6 +166,8 @@ io.on('connection', socket => {
   socket.on('disconnect', () => clearTimeout(expiry))
   let windowStarted = Date.now()
   let requests = 0
+  // Keep subscriptions in wire order even when a previous database read is slow.
+  let queue = Promise.resolve()
   function handle(event: string, operation: (data: unknown) => Promise<unknown>) {
     socket.on(event, async (data, reply) => {
       if (typeof reply !== 'function') return
@@ -122,16 +176,29 @@ io.on('connection', socket => {
         requests = 0
       }
       if (++requests > 35) return reply({ error: 'Too many requests. Try again shortly.' })
-      try {
-        requireRule(Date.now() < socket.data.expires, 'Session expired.')
-        reply({ data: await operation(data) })
-      } catch (error) {
-        if (!(error instanceof RuleError || error instanceof z.ZodError)) console.error(error)
-        reply({ error: error instanceof RuleError ? error.message :
-          error instanceof z.ZodError ? 'Check the submitted values.' : 'The server could not save that action.' })
+      const execute = async () => {
+        if (!socket.connected) return
+        try {
+          requireRule(Date.now() < socket.data.expires, 'Session expired.')
+          reply({ data: await operation(data) })
+        } catch (error) {
+          if (!(error instanceof RuleError || error instanceof z.ZodError)) console.error(error)
+          reply({ error: error instanceof RuleError ? error.message :
+            error instanceof z.ZodError ? 'Check the submitted values.' : 'The server could not save that action.' })
+        }
       }
+      // A sync read cannot delay admission of a bid for an already subscribed room.
+      if (event === 'deleteRoom' || (event === 'action' && data?.type === 'bid')) void execute()
+      else queue = queue.then(execute, execute)
     })
   }
+
+  handle('detachRoom', async data => {
+    const code = codeSchema.parse(data)
+    await socket.leave(code)
+    if (socket.data.room === code) delete socket.data.room
+    return true
+  })
 
   async function subscribe(code: string) {
     const previous: string | undefined = socket.data.room
@@ -141,13 +208,14 @@ io.on('connection', socket => {
   }
 
   handle('syncRoom', async data => {
-    const { code, version } = z.object({ code: codeSchema, version: z.number().int() }).parse(data)
+    const { code, version, restore } = z.object({ code: codeSchema, version: z.number().int(), restore: z.boolean().optional() }).parse(data)
+    if (!restore && socket.data.room && socket.data.room !== code) return { obsolete: true }
     const read = async () => {
       const { rows } = await db.query(
         `select case when (state->>'version')::bigint <> $3 then state end as snapshot,
           clock_timestamp() as sampled
-         from public.auction_rooms where code=$1 and (state->'members') ? $2
-         and (state->'members'->$2->>'exited' is distinct from 'true' or state->>'phase'='complete')`,
+         from public.auction_rooms where code=$1 and ((state->'members') ? $2::text or state->>'phase' in ('bidding','sold','unsold'))
+         and (state->'members'->($2::text)->>'exited' is distinct from 'true' or state->>'phase'='complete')`,
         [code, uid, version])
       return rows[0]
     }
@@ -161,7 +229,29 @@ io.on('connection', socket => {
         return { removed: true }
       }
     }
-    return { snapshot: row.snapshot, serverTime: row.sampled.getTime() }
+    if (row.snapshot && row.snapshot.deadline !== null) {
+      row.snapshot.deadline = Math.max(row.snapshot.deadline, publishedDeadline.get(code) ?? 0)
+    }
+    return { snapshot: row.snapshot, serverTime: Date.now() }
+  })
+
+  handle('deleteRoom', async data => {
+    const code = codeSchema.parse(data)
+    const members = await transaction(async client => {
+      const locked = await client.query<{state: Room}>(
+        'select state from public.auction_rooms where code = $1 for update', [code])
+      const room = locked.rows[0]?.state
+      requireRule(room && (room.creator ?? room.host) === uid && room.members[uid],
+        'Only the room owner can delete this room.')
+      requireRule(room.phase === 'waiting' || room.phase === 'complete', 'Live auctions cannot be deleted.')
+      // auction_bid_requests.room_code cascades. Accounts and the player pool are shared.
+      const deleted = await client.query('delete from public.auction_rooms where code = $1', [code])
+      requireRule(deleted.rowCount === 1, 'Room was not deleted. Please retry.')
+      return Object.keys(room.members)
+    })
+    io.to([code, ...members.map(id => 'account:' + id)]).emit('room:deleted', code)
+    io.in(code).socketsLeave(code)
+    return {code}
   })
 
   handle('myTeams', async () => {
@@ -178,7 +268,7 @@ io.on('connection', socket => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
         const candidate: Room = {
-          code, name: input.name, host: uid, limit: input.limit, capacity: 1, squadLimit: input.squadLimit, budget: input.budget,
+          code, name: input.name, host: uid, creator: uid, limit: input.limit, capacity: 1, squadLimit: input.squadLimit, budget: input.budget,
           bidSeconds: input.bidSeconds, members: { [uid]: { name: input.manager, ready: false } }, teams: {},
           pool: [], index: 0, version: 0, phase: 'waiting', deadline: null, bid: null
         }
@@ -192,7 +282,15 @@ io.on('connection', socket => {
   })
 
   handle('action', async data => {
+    const receivedAt = Date.now()
+    if (data && typeof data === 'object' && 'type' in data && data.type === 'bid' &&
+        'increase' in data && typeof data.increase === 'number' && data.increase <= 0) {
+      throw new RuleError('Bid too low. Choose a positive increase.')
+    }
     const action = actions.parse(data)
+    if (action.type !== 'join' && action.type !== 'exit') {
+      requireRule(socket.rooms.has(action.code), 'Reconnect to this room before continuing.')
+    }
     const updated = await mutate(action.code, async (room, client, now) => {
       const member = room.members[uid]
       if (action.type === 'exit') {
@@ -207,6 +305,7 @@ io.on('connection', socket => {
           if (team && nextCaptain && team.captain === uid) team.captain = nextCaptain
           if (!nextCaptain && room.phase === 'waiting') delete room.teams[member.team]
         }
+        room.creator ??= room.host
         if (room.host === uid && staying.length) room.host = staying[0][0]
         if (!staying.length && room.phase === 'waiting') room.phase = 'complete'
         if (!advance(room, now)) settleIfUncontested(room, now)
@@ -218,6 +317,7 @@ io.on('connection', socket => {
           if (room.phase === 'waiting') await ensureAvailable(client, [uid], room.code)
           return false
         }
+        if (isLiveAuction(room)) return false // Late arrivals watch without acquiring a franchise.
         await ensureAvailable(client, [uid], room.code)
         requireRule(room.phase === 'waiting', 'This auction has already started.')
         requireRule(Object.keys(room.members).length < room.limit * room.capacity, 'This room is full.')
@@ -238,22 +338,22 @@ io.on('connection', socket => {
         return true
       }
       if (action.type === 'bid') {
-        const duplicate = await client.query(
-          'select 1 from public.auction_bid_requests where room_code=$1 and user_id=$2 and request_id=$3',
-          [room.code, uid, action.id])
-        if (duplicate.rowCount) return false
-        requireRule(room.phase === 'bidding' && room.deadline !== null && now < room.deadline, 'Bidding has closed.')
+        requireRule(room.phase !== 'complete', 'Auction already finished.')
+        requireRule(room.phase !== 'sold', 'This player has already been sold.')
+        requireRule(room.phase === 'bidding' && room.deadline !== null && receivedAt < room.deadline, 'Bidding has closed.')
         requireRule(!room.skipped?.includes(uid), 'You skipped this player.')
-        requireRule(room.version === action.version, 'The bid changed. Check the current price.')
+        requireRule(room.version === action.version, 'Bid rejected. The lot or price has changed. Check the latest bid.')
         const team = member.team && room.teams[member.team]
         requireRule(member.team && team, 'Select a franchise before bidding.')
         requireRule(!squadFull(room, member.team), 'Your squad is full.')
         requireRule(room.bid?.team !== member.team, 'Your franchise already leads.')
         requireRule(room.bid || action.increase === undefined, 'The opening bid starts at the base price.')
         const amount = nextBid(room, action.increase)
+        requireRule(room.pool[room.index] && amount > (room.bid?.amount ?? 0), 'Bid too low. Choose a higher price.')
         requireRule(amount <= team.purse, 'Your purse cannot cover this bid.')
-        await client.query('insert into public.auction_bid_requests values ($1,$2,$3)', [room.code, uid, action.id])
         room.bid = { team: member.team, amount }
+        room.bidHistory ??= []
+        room.bidHistory.push({ lot: room.index, team: member.team, amount, at: now })
         room.highestBidder = uid
         room.deadline = biddingDeadline(room, now)
         settleIfUncontested(room, now)
@@ -291,7 +391,7 @@ io.on('connection', socket => {
       room.phase = 'bidding'
       room.deadline = biddingDeadline(room, now)
       return true
-    })
+    }, action.type === 'bid' ? { uid, id: action.id } : undefined)
     if (action.type === 'exit') {
       io.to(accountChannel).emit('room:exited', action.code)
       io.in(accountChannel).socketsLeave(action.code)
@@ -304,7 +404,7 @@ io.on('connection', socket => {
       try {
         return await mutate(action.code, async room => {
           const member = room.members[uid]
-          requireRule(member && (!member.exited || room.phase === 'complete'), 'You exited this room.')
+          requireRule(member ? (!member.exited || room.phase === 'complete') : isLiveAuction(room), 'You exited this room.')
           return false
         })
       } catch (error) {
@@ -331,8 +431,9 @@ const worker = setInterval(async () => {
   if (ticking) return
   ticking = true
   try {
-    const { rows } = await db.query('select code from public.auction_rooms where deadline <= now() order by deadline limit 100')
+    const { rows } = await db.query('select code from public.auction_rooms where deadline <= $1 order by deadline limit 100', [new Date()])
     await Promise.allSettled(rows.map(async ({ code }) => {
+      if ((publishedDeadline.get(code) ?? 0) > Date.now()) return
       try { await mutate(code, async (room, _client, now) => advance(room, now)) }
       catch (error) { console.error('Auction transition failed', code, error) }
     }))
@@ -341,5 +442,5 @@ const worker = setInterval(async () => {
 }, 250)
 worker.unref()
 await db.query('select 1 from public.auction_rooms limit 1')
-server.listen(config.PORT, () => console.log('CRICVERSE listening on port', config.PORT))
+server.listen(config.PORT, process.env.AUCTION_BIND_HOST, () => console.log('CRICVERSE listening on port', config.PORT))
 

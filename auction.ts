@@ -6,13 +6,14 @@ export type Player = { id: string; name: string; role: string; base: number; nat
 export type Member = { name: string; team?: Franchise; ready: boolean; exited?: boolean }
 export type Purchase = Player & { price: number }
 export type Room = {
-  code: string; name: string; host: string; limit: number; capacity: number; budget: number;
+  code: string; name: string; host: string; creator?: string; limit: number; capacity: number; budget: number;
   members: Record<string, Member>;
   teams: Partial<Record<Franchise, { captain: string; purse: number; squad: Purchase[] }>>;
   squadLimit?: number;
   bidSeconds?: number;
   skipped?: string[];
   highestBidder?: string;
+  bidHistory?: { lot: number; team: Franchise; amount: number; at: number }[];
   pool: Player[]; index: number; version: number;
   phase: 'waiting' | 'bidding' | 'sold' | 'unsold' | 'complete';
   deadline: number | null; bid: { team: Franchise; amount: number } | null;
@@ -49,6 +50,8 @@ export function holdsHighestBid(room: Room, userId: string) {
   return room.highestBidder ? room.highestBidder === userId : room.members[userId]?.team === room.bid.team
 }
 
+export const resultDurationMs = 2500
+
 function settle(room: Room, now: number) {
   // Recheck stored bids on every settlement path, including timer expiry and exits.
   if (room.bid && squadFull(room, room.bid.team)) {
@@ -61,7 +64,7 @@ function settle(room: Room, now: number) {
     team.purse -= room.bid.amount
     room.phase = 'sold'
   } else room.phase = 'unsold'
-  room.deadline = now + 2500
+  room.deadline = now + resultDurationMs
 }
 
 export function settleIfUncontested(room: Room, now: number) {

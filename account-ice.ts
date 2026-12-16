@@ -13,7 +13,7 @@ function surface(canvas: HTMLCanvasElement) {
   return {ctx,w,h}
 }
 
-export function frost(canvas: HTMLCanvasElement, panel: HTMLDialogElement) {
+export function frost(canvas: HTMLCanvasElement, panel: HTMLElement) {
   if(!motion()) return
   const {ctx,w,h}=surface(canvas)
   if(!ctx)return
@@ -102,8 +102,8 @@ function fragments(w:number,h:number,x:number,y:number){
   })
 }
 
-export function breakIce(dialog:HTMLDialogElement){
-  if(!dialog.open || !motion())return
+export function breakIce(dialog:HTMLElement){
+  if(!dialog.isConnected || !motion())return
   const rect=dialog.getBoundingClientRect()
   const canvas=document.createElement('canvas')
   const {ctx,w,h}=surface(canvas)

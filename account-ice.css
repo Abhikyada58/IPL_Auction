@@ -1,10 +1,10 @@
-.cinema.royal dialog.account-ice {
+.cinema.royal .cv-window.account-ice {
   background:linear-gradient(135deg,#f8f8f8ef,var(--paper) 28%,#fffffffa 72%,#f2f2f2f5);
   border:1px solid white;
   box-shadow:0 24px 70px #142f5244,inset 0 0 18px #b6dfff99;
   max-height:94dvh;
 }
-.cinema.royal dialog.account-ice::backdrop {
+.cinema.royal .cv-window.account-ice::backdrop {
   background:linear-gradient(125deg,#dedede66,#ffffff25,#dedede55);
   backdrop-filter:blur(13px);
 }
@@ -15,9 +15,9 @@
 .account-ice #account input{background:#ffffffde}
 .account-ice #account label{color:var(--ink)}
 @media(prefers-reduced-motion:no-preference){
- .account-ice[open] canvas{animation:freeze-edges 1.3s ease-out both}
- .account-ice[open] #account{animation:ice-in .36s ease-out both}
- .account-ice[open]::backdrop{animation:ice-in .32s ease-out both}
+ .account-ice canvas{animation:freeze-edges 1.3s ease-out both}
+ .account-ice #account{animation:ice-in .36s ease-out both}
+ .account-ice::backdrop{animation:ice-in .32s ease-out both}
  .ice-break{animation:clear-glass .85s both}
 }
 @keyframes freeze-edges{from{opacity:0;scale:1.28}to{opacity:.95;scale:1}}
@@ -30,7 +30,7 @@
   initial-value:4%;
 }
 @media(prefers-reduced-motion:no-preference){
- .account-ice[open] canvas {
+ .account-ice canvas {
    mask-image:
     radial-gradient(circle at top left,black var(--ice-radius),transparent calc(var(--ice-radius) + 6%)),
     radial-gradient(circle at top right,black var(--ice-radius),transparent calc(var(--ice-radius) + 6%)),
@@ -38,8 +38,8 @@
     radial-gradient(circle at bottom right,black var(--ice-radius),transparent calc(var(--ice-radius) + 6%));
    animation:grow-crystals 15s linear both;
  }
- .cinema.royal .account-ice[open]::backdrop{animation:freeze-background 15s linear both}
- .cinema.royal .account-ice[open]{animation:frost-panel 15s linear both}
+ .cinema.royal .account-ice::backdrop{animation:freeze-background 15s linear both}
+ .cinema.royal .account-ice{animation:frost-panel 15s linear both}
  .ice-break{animation:thaw 1.2s both}
 }
 @keyframes grow-crystals{

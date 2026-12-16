@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npm run typecheck && npm run build && node --import tsx tests/multiplayer.mjs --navigation && node --import tsx tests/multiplayer.mjs && node --import tsx tests/multiplayer.mjs --late-bid",
     "dev": "tsx start.ts",
     "build": "vite build",
     "start": "tsx start.ts",
@@ -27,6 +27,7 @@
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-router-dom": "6.30.6",
     "socket.io": "^4.8.4",
     "socket.io-client": "^4.8.4",
     "three": "^0.187.0",

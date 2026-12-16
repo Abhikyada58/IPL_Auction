@@ -10,7 +10,7 @@ main:not(.cinema) :is(h1,h2,h3),.cinema :is(h2,h3),.countdown,.works-wheel-curre
   font-family:var(--display);letter-spacing:-.045em;line-height:1.16;overflow-wrap:anywhere
 }
 main:not(.cinema) h1 {font-size:clamp(2rem,4.4vw,3.65rem);margin:20px 0}
-main:not(.cinema) h2,.cinema dialog h2 {font-size:clamp(1.3rem,2.25vw,1.95rem)}
+main:not(.cinema) h2,.cinema .cv-window h2 {font-size:clamp(1.3rem,2.25vw,1.95rem)}
 .cinema section h2 {font-size:clamp(1.65rem,3.2vw,3rem);text-transform:none;text-wrap:balance}
 .cinema .brand,.wordmark {font:800 clamp(19px,1.8vw,28px)/1.12 var(--display);letter-spacing:-.07em;transform:skew(-7deg)}
 .cinema .brand em {font-size:9px;letter-spacing:.32em;margin-top:3px}
@@ -29,9 +29,9 @@ button:disabled{opacity:.7}
 input,select,.cinema input {min-height:46px;background:var(--paper);color:var(--ink);border:1px solid #938974;transition:box-shadow .18s}
 input:focus,select:focus {box-shadow:0 0 0 4px #ffd81f24}
 input[type=checkbox]{min-height:auto}
-form,.panel,.stage,.cinema dialog,.confirm-action,.rule-columns article {border:1px solid var(--line);background:var(--paper);box-shadow:var(--shadow);border-radius:16px;min-width:0}
-.cinema dialog form {border:0;box-shadow:none}
-.cinema dialog::backdrop,.confirm-action::backdrop {background:#31242740;backdrop-filter:blur(10px)}
+form,.panel,.stage,.cinema .cv-window,.confirm-action,.rule-columns article {border:1px solid var(--line);background:var(--paper);box-shadow:var(--shadow);border-radius:16px;min-width:0}
+.cinema .cv-window form {border:0;box-shadow:none}
+.cinema .cv-window::backdrop,.confirm-action::backdrop {background:#31242740;backdrop-filter:blur(10px)}
 .cinema .showcase {background:radial-gradient(ellipse at 66% 30%,#f8f8f8,transparent 60%),linear-gradient(115deg,#fff,#f8f8f8);border:1px solid white;box-shadow:0 22px 66px #31242717}
 .royal .intro h1 {font-size:min(4.6vw,78px)}
 .intro p {color:var(--muted)}

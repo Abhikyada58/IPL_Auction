@@ -1,0 +1,420 @@
+// Run after npm run build with node --import tsx tests/multiplayer.mjs.
+// Real server, Socket.IO, React and Edge. Offline fixture replaces pg, including serialized transactions.
+import WebSocket from 'ws'
+import pg from 'pg'
+import { scryptSync } from 'node:crypto'
+import {spawn} from 'node:child_process'
+import {mkdtempSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {setTimeout as sleep} from 'node:timers/promises'
+import assert from 'node:assert/strict'
+let adminSession=false
+let rejectDelete=false, deletes=0
+let delayedBid=false
+let committedAt=0
+const phases=[]
+const rooms=new Map(), bids=new Set()
+const rows=(...rows)=>({rows,rowCount:rows.length})
+async function query(sql,args=[]){
+ const [code,uid,version]=args
+ const room=structuredClone(rooms.get(code))
+ if(sql.includes('with account as'))return rows({})
+ if(sql.includes('as accounts,'))return rows({accounts:1,rooms:rooms.size,live:0,completed:0})
+ if(sql.includes('select id,password_hash'))return rows({id:'qa-test',password_hash:'fixture:'+scryptSync('qa-password','fixture',64).toString('hex')})
+ if(sql.includes('delete from public.auction_rooms')){
+   deletes++
+   await sleep(350)
+   if(rejectDelete)return rows()
+   return rooms.delete(code)?rows({}):rows()
+ }
+ if(sql.includes('order by code'))return rows(...[...rooms.values()].filter(item=>item.members[code]).map(state=>({state})))
+ if(sql.includes('select state from public.auction_rooms') && sql.includes('members'))return room?.members[uid]?rows({state:room}):rows()
+ if(sql.includes('select rules'))return rows({rules:[]})
+ if(sql.includes('select a.id, a.is_admin')) return rows({id:code,is_admin:adminSession,expires_at:new Date(Date.now()+3600000)})
+ if(sql.includes('jsonb_set')){
+   rooms.get(code).deadline=version
+   return rows({})
+ }
+ if(sql.includes('insert into public.auction_rooms')||sql.includes('update public.auction_rooms')) {
+   if(room?.phase!==uid.phase && uid.phase!=='waiting') phases.push([uid.index,uid.phase,Date.now()])
+   rooms.set(code,structuredClone(uid));return rows({})
+ }
+ if(sql.includes('for update'))return room?rows({state:room,sampled:new Date()}):rows()
+ if(sql.includes('as sampled'))return room && (room.members[uid]||room.phase==='bidding')?rows({sampled:new Date(),snapshot:version===room.version?null:room}):rows()
+ if(sql.includes('as now'))return rows({now:new Date()})
+ if(sql.includes('deadline <='))return rows(...[...rooms.values()].filter(r=>r.deadline && r.deadline<=Date.now()).map(({code})=>({code})))
+ if(sql.includes('pool_order'))return rows(...[1,2,3].map(i=>({id:String(i),name:'Player '+i,base:200,role:'Batter'})))
+ return rows()
+}
+let lock=Promise.resolve()
+pg.Pool.prototype.query=query
+pg.Pool.prototype.connect=async function(){
+ const previous=lock
+ let release
+ lock=new Promise(resolve=>release=resolve)
+ await previous
+ let reserved
+ return {release,async query(sql,args){
+   if(sql.includes('auction_bid_requests')){
+     const key=args.join('/')
+     if(delayedBid){delayedBid=false;await sleep(1200)}
+     const locked=await query(sql,args)
+     locked.rows[0].reserved=!bids.has(key)
+     if(!bids.has(key))reserved=key
+     return locked
+   }
+   if(sql==='commit' && reserved){committedAt=Date.now();bids.add(reserved)}
+   return query(sql,args)
+ }}
+}
+process.env.AUCTION_BIND_HOST='127.0.0.1'
+process.env.PORT='19876'
+process.env.DATABASE_URL='postgres://localhost/test'
+await import('../server.ts')
+const base='http://127.0.0.1:19876'
+if(process.argv.includes('--late-bid')){
+ const {io}=await import('socket.io-client')
+ const {createHash}=await import('node:crypto')
+ const token='1'.repeat(64)
+ const uid=createHash('sha256').update(token).digest('hex')
+ const code='ABC123'
+ const socket=io(base,{extraHeaders:{Cookie:'cricverse_session='+token}})
+ const room={code,version:1,phase:'bidding',deadline:Date.now()+5000,index:0,
+  members:{[uid]:{team:'CSK',ready:true}},teams:{CSK:{purse:500,squad:[]}},
+  pool:[{base:200}],bid:null}
+ rooms.set(code,room)
+ const reply=await socket.timeout(3000).emitWithAck('syncRoom',{code,version:-1,restore:true})
+ assert.equal(reply.data.snapshot.version,1)
+ // Inject an expired deadline between worker ticks to exercise rejection before settlement.
+ room.deadline=Date.now()-1
+ const result=await socket.timeout(3000).emitWithAck('action',{type:'bid',id:crypto.randomUUID(),code,version:1})
+ assert.equal(result.error,'Bidding has closed.')
+ assert.equal(bids.size,0)
+ console.log('PASS direct post-deadline bid rejected with no reservation')
+ socket.disconnect()
+ process.exit(0)
+}
+const profile=mkdtempSync(join(tmpdir(),'auction-'))
+const edge=spawn(process.env.EDGE_PATH||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+ ['--headless=new','--no-first-run','--disable-gpu','--disable-background-networking','--disable-features=msEdgeShoppingAssistant,msEdgeSidebarV2','--disable-background-timer-throttling','--disable-renderer-backgrounding','--user-data-dir='+profile,'--remote-debugging-port=19331','about:blank'],{windowsHide:true,stdio:'ignore'})
+const until=async(fn,ms=8000)=>{
+ const end=Date.now()+ms
+ while(Date.now()<end){const x=await fn();if(x)return x;await sleep(40)}
+ throw Error('Timeout '+fn)
+}
+setTimeout(()=>{console.error('test timeout');edge.kill();process.exit(1)},125000).unref()
+let ws
+try {
+ const info=await until(()=>fetch('http://127.0.0.1:19331/json/version').then(r=>r.json()).catch(()=>null))
+ console.log('Edge ready')
+ ws=new WebSocket(info.webSocketDebuggerUrl)
+ await new Promise(r=>ws.onopen=r)
+ const pending=new Map()
+ let id=0
+ ws.onmessage=e=>{
+   const m=JSON.parse(e.data)
+   if(m.id){pending.get(m.id)?.(m);pending.delete(m.id)}
+ }
+ const call=(method,params={},sessionId)=>new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(Error('CDP timeout '+method)),15000)
+   pending.set(++id,m=>{clearTimeout(timeout);m.error?reject(Error(m.error.message)):resolve(m.result)})
+   ws.send(JSON.stringify({id,method,params,sessionId}))
+ })
+ async function browser(n, context){
+  const {browserContextId}=context ?? await call('Target.createBrowserContext')
+  const {targetId}=await call('Target.createTarget',{browserContextId,url:'about:blank'})
+  const {sessionId}=await call('Target.attachToTarget',{targetId,flatten:true})
+  console.log('target',n)
+  const cmd=(method,p)=>call(method,p,sessionId)
+  const run=async expression=>{
+    const r=await cmd('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true}).catch(err=>{console.log('Failed expression',expression.slice(0,100));throw err})
+    if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||expression)
+    return r.result.value
+  }
+  await cmd('Runtime.runIfWaitingForDebugger')
+  await cmd('Page.enable')
+  await cmd('Network.enable')
+  if(!context)await cmd('Page.addScriptToEvaluateOnNewDocument',{source:"if(!sessionStorage.seeded){document.cookie='cricverse_session="+String(n).repeat(64)+";path=/';sessionStorage.seeded=1}"})
+  await cmd('Page.navigate',{url:context?base+'/teams/'+code+'/auction':base+'/teams'})
+  await sleep(400)
+  if(context){
+    await until(()=>run('!!document.querySelector(".countdown")'))
+    return {cmd,run}
+  }
+  await until(()=>run('!!document.querySelector(".cv-heading")'))
+  console.log("loaded",n)
+  await run("new Promise(r=>{const s=document.createElement('script');s.src='/socket.io/socket.io.js';s.onerror=()=>r(false);s.onload=()=>r(true);document.head.append(s)})")
+  await run("window.s=io();window.events=[];s.on('snapshot',r=>events.push(r));true")
+  const send=(event,data)=>run('s.timeout(4000).emitWithAck('+JSON.stringify(event)+','+JSON.stringify(data)+')')
+  return {cmd,run,send,browserContextId,targetId,act:data=>send('action',data)}
+ }
+ const [a,b,c,d]=[await browser(1),await browser(2),await browser(3),await browser(4)]
+ const abc=[a,b,c]
+ const create={name:'Test match',manager:'Manager',budget:330,limit:3,bidSeconds:8,squadLimit:2}
+ const {data:{code}}=await a.send('create',create)
+ const other=(await d.send('create',create)).data.code
+ assert.notEqual(other,code)
+ assert.match((await b.send('deleteRoom',other)).error,/owner/)
+ assert(rooms.has(other))
+ const peer=await browser(6)
+ assert((await peer.act({type:'join',code:other,name:'Observer'})).data)
+ await peer.run('document.querySelector(".cv-header nav a").click()')
+ await until(()=>peer.run('location.pathname==="/" && !!document.querySelector(".cinema .intro")'))
+ await peer.cmd('Page.reload')
+ await sleep(450)
+ await until(()=>peer.run('!!document.querySelector(".cinema .poster canvas")'))
+ assert(await peer.run('document.querySelector(".cinema").getAnimations({subtree:true}).some(a=>a.playState==="running")'))
+ await peer.run('document.querySelector(".rail .tile").click()')
+ await until(()=>peer.run('!!document.querySelector("[name=roomName]")'))
+ await peer.run('document.querySelector(".cv-modal button").click()')
+ await peer.run('document.querySelector(".cv-header nav a").click()')
+ await until(()=>peer.run('!!document.querySelector(".cinema .bar")'))
+ await peer.run('document.querySelector(".cinema .bar > button").click()')
+ await until(()=>peer.run('!!document.querySelector(".cv-card")'))
+ console.log('PASS authenticated homepage refresh, animation, create tile and My Teams link')
+ await d.cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true})
+ await d.cmd('Page.reload')
+ await sleep(300)
+ await until(()=>d.run('document.querySelectorAll(".cv-card").length===1'))
+ assert(await d.run('document.body.innerText.includes("'+other+'") && !document.body.innerText.includes("'+code+'")'))
+ assert(await d.run('document.documentElement.scrollWidth<=innerWidth'))
+ await d.run('document.querySelector(".cv-heading button.primary").click()')
+ await until(()=>d.run('!!document.querySelector("[name=roomName]")'))
+ assert(await d.run('document.documentElement.scrollWidth<=innerWidth'))
+ await d.run('document.querySelector(".cv-modal button").click()')
+ await d.run('document.querySelector(".cv-card h2 a").click()')
+ await until(()=>d.run('location.pathname.endsWith("'+other+'") && !!document.querySelector(".cv-card")'))
+ await d.run('history.back()')
+ await until(()=>d.run('!!document.querySelector(".cv-grid")'))
+ await d.run('history.forward()')
+ await until(()=>d.run('location.pathname.endsWith("'+other+'") && !!document.querySelector(".cv-card")'))
+ console.log('PASS mobile width, create form, browser back and forward')
+ await d.cmd('Page.reload')
+ await sleep(350)
+ await until(()=>d.run('!!document.querySelector(".cv-card")'))
+ await d.run('document.querySelector(".cv-header nav a:nth-child(2)").click()')
+ await until(()=>d.run('!!document.querySelector(".cv-grid")'))
+ await d.run('document.querySelector(".exit-room").click()')
+ assert(await d.run('!!document.querySelector(".cv-modal")'))
+ await d.run('document.querySelector(".cv-modal .controls button").click()')
+ assert(rooms.has(other))
+ await d.run('document.querySelector(".exit-room").click()')
+ rejectDelete=true
+ await d.run('document.querySelector(".cv-danger").click()')
+ await until(()=>d.run('document.querySelector(".exit-room")?.disabled && document.body.innerText.includes("Deleting")'))
+ await until(()=>d.run('!!document.querySelector(".team-toast[role=alert]") && !!document.querySelector(".cv-card")'))
+ assert(rooms.has(other))
+ assert.equal(deletes,1)
+ rejectDelete=false
+ await d.run('document.querySelector(".exit-room").click()')
+ await d.run('document.querySelector(".cv-danger").click()')
+ await until(()=>peer.run('!!document.querySelector(".team-toast") && !document.querySelector(".cv-card")'),3000)
+ assert.equal(deletes,2)
+ console.log('PASS failed deletion retained card, loading, error toast and peer removal without refresh')
+ await until(()=>d.run('!!document.querySelector(".team-toast") && !document.querySelector(".cv-card")'))
+ assert(!rooms.has(other))
+ await d.cmd('Page.reload')
+ await sleep(400)
+ await until(()=>d.run('!!document.querySelector(".cv-empty")'))
+ console.log('PASS membership filter, details refresh, deletion authorization, cancel, confirm and toast')
+ const isolated=await browser(5)
+ const isolatedCode=(await isolated.send('create',create)).data.code
+ assert.notEqual(isolatedCode,code)
+ const action=async(p,type,extra={})=>{
+   const reply=await p.act({type,code,...extra})
+   assert(!reply.error,reply.error);return reply.data
+ }
+ for(const p of [b,c])await action(p,'join',{name:'Manager'})
+ for(const [i,p] of abc.entries()){
+   await action(p,'team',{team:['CSK','MI','RCB'][i]})
+   await action(p,'ready',{ready:true})
+ }
+ const identical=async()=>{
+   const expected=rooms.get(code)
+   await until(async()=> (await Promise.all(abc.map(p=>p.run('events.at(-1)?.version')))).every(v=>v===expected.version))
+   for(const p of abc)assert.deepEqual(await p.run('events.at(-1)'),expected)
+ }
+ await identical()
+ console.log('PASS lobby in three Edge contexts')
+ if(process.argv.includes('--navigation')){
+   rooms.get(code).phase='complete'
+   await a.cmd('Page.navigate',{url:base+'/teams/'+code+'/scoreboard'})
+   await sleep(450)
+ } else {
+ await action(a,'start')
+ assert.match((await a.send('deleteRoom',code)).error,/Live auctions/)
+ await identical()
+ const bid=()=>({type:'bid',code,id:crypto.randomUUID(),version:rooms.get(code).version})
+ const first=bid()
+ const started=Date.now()
+ await a.act(first);await identical()
+ assert.equal(rooms.get(code).bid.amount,200)
+ console.log('PASS opening 200 broadcast',Date.now()-started,'ms')
+ await a.act(first);assert.equal(bids.size,1)
+ await b.act({...bid(),increase:10});await identical()
+ assert.equal(rooms.get(code).bid.amount,210)
+ assert.match((await a.act({...bid(),increase:0})).error,/too low/)
+ for(const p of [a,b,a,b,a,b,a,b,a])await p.act({...bid(),increase:10})
+ await identical()
+ assert.equal(rooms.get(code).bid.amount,300)
+ console.log('PASS all three see 300 via legal raises')
+ await c.act({...bid(),increase:1})
+ const race=await Promise.all([a.act(bid()),b.act(bid())])
+ assert.equal(race.filter(r=>r.data).length,1)
+ assert.equal(bids.size,13)
+ const before=structuredClone(rooms.get(code))
+ assert.match((await c.act({...bid(),increase:10})).error,/purse/)
+ assert.deepEqual(rooms.get(code),before)
+ assert.equal(bids.size,13)
+ console.log('PASS insufficient purse rejected without mutation')
+ await identical()
+ assert.deepEqual(await isolated.run('events'),[])
+ console.log('PASS raise, retry, concurrent bids and room isolation')
+
+ const load=async p=>{
+  await p.cmd('Page.addScriptToEvaluateOnNewDocument',{source:"window.connections=[];window.WebSocket=class extends WebSocket{constructor(...args){super(...args);connections.push(this)}}"})
+  await p.cmd('Page.navigate',{url:base+'/teams/'+code+'/auction'})
+  await until(()=>p.run('!!document.querySelector(".countdown")').catch(()=>false))
+ }
+ await Promise.all([a,b,c,d].map(load))
+ const leader=rooms.get(code).bid.team
+ if(leader==='MI'){
+   await c.run('document.querySelector(".bid-options button").click()')
+   await until(()=>bids.size===14)
+ }
+ let count=bids.size
+ const deadline=rooms.get(code).deadline
+ const timers=await Promise.all(abc.map(p=>p.run('Number(document.querySelector(".countdown span").textContent)')))
+ assert(Math.max(...timers)-Math.min(...timers)<=1)
+ assert(await d.run("document.body.innerText.includes('Watching live')"))
+ await b.cmd('Page.reload')
+ await sleep(200)
+ await until(()=>b.run('!!document.querySelector(".bid-options button:enabled")').catch(()=>false))
+ assert.equal(rooms.get(code).deadline,deadline)
+ console.log('PASS spectator, reload and timers',timers)
+ async function timedBid(p,seconds){
+   await until(()=>p.run('Number(document.querySelector(".countdown span")?.textContent)==='+seconds),10000)
+   await Promise.all(abc.map(x=>x.run("window.seen=0;new MutationObserver((_,observer)=>{if(document.querySelectorAll('ol li').length>"+count+"){window.seen=Date.now();observer.disconnect()}}).observe(document.body,{childList:true,subtree:true});true")))
+   const click=await p.run('window.start=Date.now();document.querySelector(".bid-options button").click();window.start')
+   count++
+   await until(()=>bids.size===count)
+   for(const x of abc)await until(()=>x.run('window.seen'))
+   console.log('PASS seconds left',seconds,'click to fixture commit ms',committedAt-click,'React DOM ms',await Promise.all(abc.map(x=>x.run('window.seen-'+click))))
+ }
+ await timedBid(b,5)
+ await timedBid(c,1)
+ await until(()=>b.run('Number(document.querySelector(".countdown span")?.textContent)===1'),10000)
+ const expiring=rooms.get(code).deadline
+ delayedBid=true
+ await b.run('document.querySelector(".bid-options button").click()')
+ await until(()=>b.run('document.body.innerText.includes("Placing bid")'))
+ await until(()=>bids.size===count+1)
+ assert(committedAt>expiring)
+ assert.equal(rooms.get(code).phase,'bidding')
+ console.log('PASS pending UI and pre-deadline bid committed',committedAt-expiring,'ms after original deadline')
+ let price=rooms.get(code).bid.amount
+ for(const p of abc)await until(()=>p.run('document.querySelectorAll("ol li").length==='+ (count+1)))
+ console.log('PASS React bid after refresh, all histories updated',price)
+ await until(()=>b.run('connections.some(s=>s.readyState===1)'))
+ const offline=offline=>b.cmd('Network.emulateNetworkConditions',{offline,latency:0,downloadThroughput:-1,uploadThroughput:-1})
+ await offline(true)
+ await b.run('connections.forEach(s=>s.close())')
+ await until(()=>b.run("document.body.innerText.includes('Reconnecting')"))
+ await a.run('document.querySelector(".bid-options button").click()')
+ await until(()=>bids.size===count+2)
+ price=rooms.get(code).bid.amount
+ await offline(false)
+ await until(()=>b.run('document.querySelectorAll("ol li").length==='+ (count+2)+' && !!document.querySelector(".bid-options button:enabled")'))
+ assert.equal(await b.run('connections.filter(s=>s.readyState===1).length'),1)
+ console.log('PASS missed bid recovered and one open socket')
+ await until(()=>rooms.get(code).phase==='sold',11000)
+ for(const p of abc)await until(()=>p.run('!!document.querySelector(".result.sold")'))
+ assert.equal(rooms.get(code).teams.CSK.purse,330-price)
+ assert.equal(rooms.get(code).teams.CSK.squad.length,1)
+ console.log('PASS sale and single purse deduction')
+ for(const p of abc)assert(await p.run('getComputedStyle(document.querySelector(".result.sold")).animationName.includes("sold-reveal")'))
+ console.log('PASS SOLD animation CSS on three browsers')
+ const soldAt=Date.now()
+ await offline(true)
+ await b.run('connections.forEach(s=>s.close())')
+ await c.cmd('Page.reload')
+ await sleep(250)
+ await offline(false)
+ await until(()=>c.run('!!document.querySelector(".result.sold") && !document.querySelector(".countdown")').catch(()=>false))
+ await until(()=>b.run('!!document.querySelector(".result.sold") && !document.querySelector(".countdown") && document.body.innerText.includes("Connected")'))
+ console.log('PASS reload and reconnect during sold',Date.now()-soldAt)
+ async function fresh(index){
+   await until(()=>rooms.get(code).index===index)
+   for(const p of abc)await until(()=>p.run('Number(document.querySelector(".countdown span")?.textContent)===8'),1500)
+   console.log('PASS three fresh countdowns for lot',index+1)
+ }
+ await fresh(1)
+ const secondDeadline=rooms.get(code).deadline
+ await call('Target.closeTarget',{targetId:c.targetId})
+ abc[2]=await browser(3,{browserContextId:c.browserContextId})
+ assert.equal(rooms.get(code).deadline,secondDeadline)
+ assert.equal(await abc[2].run('document.querySelectorAll("ol li").length'),bids.size)
+ console.log('PASS tab closed and reopened with saved account and room')
+ await until(()=>rooms.get(code).phase==='unsold',10000)
+ for(const p of abc)await until(()=>p.run('!!document.querySelector(".result.unsold")'))
+ for(const p of abc)assert(await p.run('getComputedStyle(document.querySelector(".result.unsold")).animationName.includes("score-tick")'))
+ console.log('PASS UNSOLD animation CSS on three browsers')
+ await fresh(2)
+ const finalDeadline=rooms.get(code).deadline
+ await sleep(Math.max(0,finalDeadline-Date.now()+30))
+ await b.run('document.querySelector(".bid")?.click()')
+ await until(()=>rooms.get(code).phase==='unsold',10000)
+ await until(()=>rooms.get(code).phase==='complete')
+ assert.deepEqual(phases.map(x=>x[1]),['bidding','sold','bidding','unsold','bidding','unsold','complete'])
+ for(const i of [1,3,5])assert(phases[i+1][2]-phases[i][2]>=2500)
+ console.log('PASS no duplicate transitions',phases)
+ assert.equal(rooms.get(code).deadline,null)
+ console.log('PASS unsold and completion')
+ }
+ await until(()=>a.run('location.pathname.endsWith("/scoreboard") && !!document.querySelector(".final-scoreboard")'))
+ console.log('scoreboard rendered')
+ await a.cmd('Page.reload')
+ await sleep(350)
+ await until(()=>a.run('!!document.querySelector(".final-scoreboard")'))
+ console.log('scoreboard refreshed')
+ if(process.argv.includes('--navigation')){
+ for(const p of [b,c,d,peer,isolated])await call('Target.disposeBrowserContext',{browserContextId:p.browserContextId})
+ await a.run('document.querySelector(".cv-header button").click()')
+ await until(()=>a.run('location.pathname==="/login" && !!document.querySelector("#account")'))
+ console.log('logout redirect')
+ await a.cmd('Page.navigate',{url:base+'/teams'})
+ await sleep(400)
+ await until(()=>a.run('location.pathname==="/login" && !!document.querySelector("#account")'))
+ await a.cmd('Page.navigate',{url:base+'/signup'})
+ await sleep(400)
+ await until(()=>a.run('!!document.querySelector("#account a") && location.pathname==="/signup"'))
+ await a.run('document.querySelector("#account a").click()')
+ await until(()=>a.run('location.pathname==="/login"'))
+ await a.run(`document.querySelectorAll('#account input').forEach((field,i)=>{
+ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,i?'qa-password':'qa@example.com')
+ field.dispatchEvent(new Event('input',{bubbles:true}))
+ }); document.querySelector('#account').requestSubmit()`)
+ await until(()=>a.run('location.pathname==="/teams" && !!document.querySelector(".cv-heading")'))
+ console.log('PASS scoreboard reload, logout, protected route and login redirect')
+ await a.cmd('Page.navigate',{url:base+'/admin'})
+ await sleep(450)
+ await until(()=>a.run('document.body.innerText.includes("Administrator access required")'))
+ adminSession=true
+ await a.cmd('Page.reload')
+ await sleep(450)
+ await until(()=>a.run('!!document.querySelector(".fantasy-admin")'))
+ adminSession=false
+ await a.run('document.querySelector(".cv-header button").click()')
+ await until(()=>a.run('location.pathname==="/login" && !!document.querySelector("#account a")'))
+ await a.run('document.querySelector("#account a").click()')
+ await until(()=>a.run('location.pathname==="/signup"'))
+ await a.run(`document.querySelectorAll('#account input').forEach((field,i)=>{
+ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,i?'qa-password':'qa@example.com')
+ field.dispatchEvent(new Event('input',{bubbles:true}))
+ }); document.querySelector('#account').requestSubmit()`)
+ await until(()=>a.run('location.pathname==="/teams" && !!document.querySelector(".cv-heading")'))
+ console.log('PASS admin access check, admin refresh and signup redirect')
+ }
+} catch(e){console.error(e);process.exitCode=1}
+finally {if(ws?.readyState===1)ws.send(JSON.stringify({id:999999,method:'Browser.close'}));else edge.kill();await sleep(400);process.exit(process.exitCode||0)}

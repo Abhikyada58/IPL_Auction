@@ -1,4 +1,5 @@
-import { ConfirmAction } from './confirm-action'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { LoadingIndicator, Modal, Toast, ConfirmAction } from './confirm-action'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { io, type Socket } from 'socket.io-client'
@@ -13,15 +14,14 @@ import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
 import { Landing } from './landing'
 import './royal.css'
+import './teams.css'
 
 type RoomSnapshot = Room & { serverTime?: number }
 type Reply<T> = { data?: T; error?: string }
 const money = (lakhs: number) => lakhs < 100 ? `₹${lakhs} L` : `₹${(lakhs / 100).toFixed(2)} Cr`
-const initialCode = new URLSearchParams(location.search).get('room')?.trim().toUpperCase() ?? ''
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.'
 
 type User = { id: string; admin?: boolean }
-const adminPage = location.pathname === "/admin"
 
 async function authRequest(mode: string, body?: object): Promise<{ user: User | null }> {
   const response = await fetch('/api/auth/' + mode, body ? {
@@ -33,13 +33,23 @@ async function authRequest(mode: string, body?: object): Promise<{ user: User | 
 }
 
 function App() {
+  const navigate = useNavigate()
+  const { pathname: rawPath, search } = useLocation()
+  const pathname = rawPath.replace(/\/+$/, '') || '/'
+  const { teamId } = useParams()
+  const routeCode = teamId?.toUpperCase() ?? ''
+  const validCode = /^[A-Z0-9]{6}$/.test(routeCode)
+  const adminPage = pathname === '/admin'
+  const dashboard = pathname === '/teams'
+  const registering = pathname === '/signup'
+  const invite = new URLSearchParams(search).get('room')?.trim().toUpperCase() ?? ''
+  const [revision, refreshTeams] = useState(0)
   const [session, setSession] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [registering, setRegistering] = useState(true)
   const [name, setName] = useState(localStorage.getItem('cricverse-name') ?? '')
-  const [code, setCode] = useState(initialCode)
+  const [code, setCode] = useState(invite)
   const [room, setRoom] = useState<Room>()
   const [saved, setSaved] = useState<Room[]>()
   const [rules, setRules] = useState<ScoringRule[]>([])
@@ -47,12 +57,22 @@ function App() {
   const [squadRevision, setSquadRevision] = useState(0)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
+  const listEpoch = useRef(0)
+  const deletion = useRef('')
+  const [deleting,setDeleting] = useState('')
+  const [deleteError,setDeleteError] = useState('')
   const [notice, setNotice] = useState('')
+  const [placing, setPlacing] = useState<number>()
   const [pending, setPending] = useState(false)
   const [now, setNow] = useState(() => performance.now())
+  const loggingOut = useRef(false)
   const socketRef = useRef<Socket | null>(null)
-  const activeRoom = useRef(initialCode || localStorage.getItem('cricverse-room') || '')
+  const activeRoom = useRef('')
+  const refreshRoom = useRef<(() => void) | null>(null)
+  const opening = useRef('')
+  const pendingSnapshots = useRef(new Map<string, RoomSnapshot>())
   const nameRef = useRef(name)
+  const clock = useRef<{ offset: number; delay: number } | undefined>(undefined)
   const localDeadline = useRef<number | null>(null)
   const latest = useRef<{ snapshot: RoomSnapshot; receivedAt: number } | undefined>(undefined)
 
@@ -67,7 +87,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (adminPage || !session) return
+    if (!session) return
     let current = true
     fantasyRequest<ScoringRule[]>('/rules').then(data => {
       if (current) setRules(data)
@@ -76,18 +96,18 @@ function App() {
   }, [fantasyRevision, session?.id])
 
   function receive(snapshot: RoomSnapshot, serverTime = snapshot.serverTime, receivedAt = performance.now()) {
+    if (snapshot.code !== activeRoom.current) return
     const current = latest.current
     if (current?.snapshot.code === snapshot.code && (
       current.snapshot.version > snapshot.version ||
       (current.snapshot.version === snapshot.version && (current.snapshot.serverTime ?? 0) > (serverTime ?? 0))
     )) return
     latest.current = { snapshot: { ...snapshot, serverTime }, receivedAt }
-    if (snapshot.code !== activeRoom.current) return
     if (snapshot.phase === 'sold' && (current?.snapshot.code !== snapshot.code || current.snapshot.version !== snapshot.version)) {
       setSquadRevision(previous => previous + 1)
     }
     localDeadline.current = snapshot.deadline !== null && serverTime !== undefined
-      ? receivedAt + Math.max(0, snapshot.deadline - serverTime)
+      ? snapshot.deadline - (clock.current?.offset ?? (serverTime - receivedAt))
       : null
     setNow(performance.now())
     setRoom(snapshot)
@@ -95,18 +115,19 @@ function App() {
 
   useEffect(() => {
     setReady(false)
-    if (!session || adminPage) {
+    if (!session) {
       setRoom(undefined)
       setSaved(undefined)
       return
     }
+    const accountId = session.id
     const socket = io()
     socketRef.current = socket
-    let syncing = false
+    let syncing: string | undefined
     let restoring = false
     async function sync() {
       const code = activeRoom.current
-      if (!code || syncing || !socket.connected) return
+      if (!code || syncing === socket.id || !socket.connected) return
       if (!/^[A-Z0-9]{6}$/.test(code)) {
         clearRoom(code)
         restoring = false
@@ -114,39 +135,51 @@ function App() {
         return
       }
       const connection = socket.id
-      syncing = true
+      syncing = connection
+      const sent = performance.now()
       try {
         const cached = latest.current?.snapshot
         const version = !restoring && cached?.code === code ? cached.version : -1
-        const result = await send<{ removed?: boolean; snapshot?: RoomSnapshot; serverTime: number }>(
-          'syncRoom', { code, version })
+        const result = await send<{ obsolete?: boolean; removed?: boolean; snapshot?: RoomSnapshot; serverTime: number }>(
+          'syncRoom', { code, version, restore: restoring })
         if (socketRef.current !== socket || socket.id !== connection || activeRoom.current !== code) return
+        if (result.obsolete) return
+        const delay = performance.now() - sent
+        if (!result.removed && (!clock.current || delay <= clock.current.delay)) {
+          const offset = result.serverTime - sent - delay / 2
+          clock.current = { offset, delay }
+          const current = latest.current?.snapshot
+          if (current?.code === code && current.deadline != null) localDeadline.current = current.deadline - offset
+        }
         if (result.removed) {
           clearRoom(code)
           setCode(code)
-          setError('Join this room with your manager name to continue.')
+          setError('Room not found or membership unavailable. Check the room code and join again.')
         } else if (result.snapshot) {
+          if (restoring && result.snapshot.members[accountId]) localStorage.setItem('cricverse-room', code)
           receive(result.snapshot, result.serverTime)
         }
         if (restoring && !result.removed) setError('')
         restoring = false
         setReady(true)
       } catch {
-        if (socket.connected && socketRef.current === socket && activeRoom.current === code) {
+        if (socket.id === connection && socket.connected && socketRef.current === socket && activeRoom.current === code) {
           restoring = true
           setReady(false)
           setError('Restoring auction updates. Retrying automatically.')
         }
-      } finally { syncing = false }
+      } finally { if (syncing === connection) syncing = undefined }
     }
     const refresh = () => {
       if (!document.hidden && (restoring || latest.current?.snapshot.phase !== 'complete')) void sync()
     }
+    refreshRoom.current = refresh
     const timer = window.setInterval(refresh, 3000)
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('online', refresh)
     socket.on('connect', () => {
       setFantasyRevision(previous => previous + 1)
+      clock.current = undefined
       restoring = Boolean(activeRoom.current)
       setReady(!restoring)
       setError('')
@@ -154,19 +187,35 @@ function App() {
     })
     socket.on('disconnect', reason => {
       setReady(false)
-      if (reason === 'io server disconnect') setSession(null)
+      if (loggingOut.current) return
+      setError('Connection lost. Reconnecting to the auction...')
+      if (reason === 'io server disconnect') {setSession(null);setRoomDialog(null)}
     })
-    socket.on('connect_error', err => setError(err.message))
-    socket.on('snapshot', receive)
+    socket.on('connect_error', err => setError(socket.active ? 'Connection lost. Reconnecting to the auction...' : err.message))
+    const incoming = new Map<string, RoomSnapshot>()
+    socket.on('snapshot', (snapshot: RoomSnapshot, serverTime: number) => {
+      if (snapshot.code === activeRoom.current) receive(snapshot, serverTime)
+      else if (opening.current === snapshot.code) {
+        const previous = incoming.get(snapshot.code)
+        if (!previous || previous.version < snapshot.version) incoming.set(snapshot.code, { ...snapshot, serverTime })
+      }
+    })
+    pendingSnapshots.current = incoming
     socket.on('auction:complete', (finished: Room) => {
       setSaved(previous => previous?.map(item => item.code === finished.code ? finished : item))
     })
-    socket.on('room:exited', (code: string) => clearRoom(code))
+    socket.on('room:exited', (code: string) => {
+      clearRoom(code)
+      refreshTeams(n=>n+1)
+    })
+    socket.on('room:deleted', roomDeleted)
     socket.on('fantasy:updated', () => setFantasyRevision(previous => previous + 1))
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('online', refresh)
+      refreshRoom.current = null
+      socket.removeAllListeners()
       socket.disconnect()
       socketRef.current = null
       latest.current = undefined
@@ -176,26 +225,35 @@ function App() {
   async function send<T>(event: string, data: unknown) {
     const socket = socketRef.current
     if (!socket?.connected) throw new Error('Connecting to the auction server.')
+    const request = data as { type?: string; code?: string }
+    if (event === 'action' && request.type === 'join') opening.current = request.code?.trim().toUpperCase() ?? ''
+    const connection = socket.id
     const reply: Reply<T> = await socket.timeout(8000).emitWithAck(event, data)
-    if (reply.error) throw new Error(reply.error)
+    if (connection !== socket.id) throw new Error('Connection changed. Restoring the latest room state.')
+    if (socket !== socketRef.current) throw new Error('Session changed. Please reconnect.')
+    if (reply.error) {
+      if (request.type === 'bid') refreshRoom.current?.()
+      throw new Error(reply.error)
+    }
     return reply.data as T
   }
 
   const watchSaved = saved?.some(item => item.phase !== 'complete') ?? false
   useEffect(() => {
-    if (!watchSaved || !ready) return
+    if (!dashboard || !watchSaved || !ready) return
     let current = true
     const timer = window.setInterval(async () => {
       try {
+        const epoch = listEpoch.current
         const rooms = await send<Room[]>('myTeams', {})
-        if (current) setSaved(previous => previous && rooms.map(item => {
+        if (current && epoch === listEpoch.current) setSaved(previous => previous && rooms.map(item => {
           const cached = previous.find(entry => entry.code === item.code)
           return cached && cached.version > item.version ? cached : item
         }))
       } catch { /* The next refresh retries an interrupted connection. */ }
     }, 8000)
     return () => { current = false; window.clearInterval(timer) }
-  }, [watchSaved, ready])
+  }, [watchSaved, ready, dashboard, revision])
 
   async function run(work: () => Promise<void>) {
     setPending(true)
@@ -207,9 +265,10 @@ function App() {
   }
 
   function open(snapshot: RoomSnapshot, manager = name) {
-    const url = new URL(location.href)
-    url.searchParams.set('room', snapshot.code)
-    history.replaceState(null, '', url)
+    const pendingSnapshot = pendingSnapshots.current.get(snapshot.code)
+    opening.current = ''
+    pendingSnapshots.current.clear()
+    if (pendingSnapshot && pendingSnapshot.version > snapshot.version) snapshot = pendingSnapshot
     activeRoom.current = snapshot.code
     nameRef.current = manager.trim()
     localStorage.setItem('cricverse-room', snapshot.code)
@@ -225,22 +284,17 @@ function App() {
 
   function clearRoom(code: string) {
     if (latest.current?.snapshot.code === code) latest.current = undefined
-    setSaved(previous => previous?.some(item => item.code === code) ? undefined : previous)
     if (activeRoom.current !== code) return
+    if (socketRef.current?.connected) void send('detachRoom', code).catch(() => {})
     activeRoom.current = ''
     if (socketRef.current?.connected) setReady(true)
     localStorage.removeItem('cricverse-room')
-    const url = new URL(location.href)
-    if (url.searchParams.get('room')?.toUpperCase() === code) {
-      url.searchParams.delete('room')
-      history.replaceState(null, '', url)
-    }
+    navigate('/teams', { replace:true })
     setCode('')
     setRoom(undefined)
   }
 
   function exitRoom(snapshot: Room) {
-    if (isLiveAuction(snapshot) && !confirm('Exit this auction? You can see your saved results after it finishes.')) return
     void run(async () => {
       await send<{ code: string }>('action', { type: 'exit', code: snapshot.code })
       clearRoom(snapshot.code)
@@ -258,6 +312,7 @@ function App() {
       const { user } = await authRequest(registering ? 'register' : 'login', { email, password })
       setPassword('')
       setSession(user)
+      navigate('/teams'+search,{replace:true})
     })
   }
 
@@ -275,6 +330,7 @@ function App() {
   const skipCount = room?.skipped?.filter(id => !room.members[id]?.exited).length ?? 0
   const bidBlock = !ready ? 'Reconnecting to the auction.' :
     !seconds ? 'Bidding has closed for this lot.' :
+    !member ? 'Watching live. Only registered teams can bid.' :
     !myTeam ? 'Choose a franchise before bidding.' :
     full ? 'Your squad is full.' :
     hasSkipped ? 'You skipped this player.' :
@@ -283,21 +339,22 @@ function App() {
 
   function placeBid(increase?: BidIncrement) {
     if (!room) return
-    action('bid', { version: room.version, id: crypto.randomUUID(), increase })
+    setPlacing(increase ?? 0)
+    void run(async () => {
+      try {
+        receive(await send<RoomSnapshot>('action', {
+          type: 'bid', code: room.code, version: room.version, id: crypto.randomUUID(), increase
+        }))
+      } finally { setPlacing(undefined) }
+    })
   }
 
 
   const [roomDialog, setRoomDialog] = useState<'create'|'join'|null>(null)
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    if (session && roomDialog) dialogRef.current?.showModal()
-  }, [session, roomDialog])
-
   function enterRoom(snapshot: RoomSnapshot) {
     open(snapshot)
     setRoomDialog(null)
-    setHome(false)
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+    navigate('/teams/'+snapshot.code+(snapshot.phase==='complete'?'/scoreboard':'/auction'))
   }
   const managerField = <label className="name">Manager name<input required minLength={2} maxLength={32} value={name} onChange={e => setName(e.target.value)}/></label>
   const createForm = <form onSubmit={e => {
@@ -309,7 +366,7 @@ function App() {
             bidSeconds: Number(data.get('bidSeconds'))
           })))
         }}>
-          {roomDialog ? managerField : <h2>Create Room</h2>}
+          {managerField}
           <Rules rules={rules}/>
           <label>Room name<input name="roomName" minLength={2} maxLength={32} required/></label>
           <label>Franchises<input name="limit" type="number" min={2} max={10} defaultValue={2} required/></label>
@@ -323,56 +380,123 @@ function App() {
           e.preventDefault()
           void run(async () => enterRoom(await send<RoomSnapshot>('action', { type: 'join', code, name })))
         }}>
-          {roomDialog ? managerField : <h2>Join Room</h2>}
+          {managerField}
           <label>Six-character room code<input id="join-code" maxLength={6} minLength={6} required value={code} onChange={e => setCode(e.target.value.toUpperCase())}/></label>
           <button className="primary" disabled={pending || !ready || name.trim().length < 2}>Join room</button>
         </form>
-  const [home, setHome] = useState(location.hash === "#home")
-  const [intent, setIntent] = useState('')
-  useEffect(() => {
-    if (intent !== 'dashboard' || !ready || !session || home) return
-    let current = true
-    send<Room[]>('myTeams', {}).then(teams => {
-      if (!current) return
-      setSaved(teams)
-      setIntent('')
-    }).catch(err => {
-      if (current) setError(errorText(err))
-    })
-    return () => { current = false }
-  }, [intent, ready, session, home])
-  useEffect(() => {
-    if (!session || !['create','join'].includes(intent) || room || adminPage) return
-    const field = document.querySelector<HTMLInputElement>(intent === 'join' ? '#join-code' : '[name=roomName]')
-    field?.focus()
-    if (field) setIntent('')
-  }, [session, intent, room])
 
-  useEffect(() => {
-    const change = () => setHome(location.hash === "#home")
-    window.addEventListener("hashchange", change)
-    return () => window.removeEventListener("hashchange", change)
-  }, [])
-  if (!loading && (!session || (home && !adminPage))) return <><Landing
-    profile={session ? name || "Manager" : undefined} invite={!!initialCode} onStart={(mode) => {
-    const choice = mode === 'create-only' ? 'create' : mode === 'join' ? 'join' : null
-    setRoomDialog(choice)
+  useEffect(()=>{
+    if(!session) return
+    const previous = activeRoom.current
+    if(previous === routeCode) return
+    if(!routeCode && socketRef.current?.connected) setReady(true)
+    if(previous && socketRef.current?.connected) void send('detachRoom',previous).catch(()=>{})
+    activeRoom.current = validCode ? routeCode : ''
+    latest.current = undefined
+    setRoom(undefined)
     setError('')
-    setRegistering(mode !== 'login')
-    if (choice) {
-      setHome(true)
-      setIntent('')
-      return
+    if(validCode && socketRef.current?.connected) refreshRoom.current?.()
+  },[routeCode,session?.id])
+
+  useEffect(()=>{
+    if(!dashboard || !session || !ready) return
+    let current=true
+    const epoch=listEpoch.current
+    send<Room[]>('myTeams',{}).then(items=>{if(current && epoch===listEpoch.current)setSaved(items)})
+      .catch(err=>{if(current)setError(errorText(err))})
+    return ()=>{current=false}
+  },[dashboard,session?.id,ready,revision])
+
+  useEffect(()=>{
+    if(!dashboard) setRoomDialog(null)
+    else if(invite && session && ready){
+      const existing=saved?.find(item=>item.code===invite)
+      if(!saved)return
+      if(existing)navigate('/teams/'+invite+(existing.phase==='complete'?'/scoreboard':'/auction'),{replace:true})
+      else {setCode(invite);setRoomDialog('join');navigate('/teams',{replace:true})}
     }
-    setHome(false)
-    if (mode === 'dashboard') history.pushState(null, '', location.pathname + location.search)
-    else if (location.hash) history.replaceState(null, '', location.pathname + location.search)
-    if (session) {
-      setSaved(undefined)
-      if (mode !== 'dashboard' && room && !isLiveAuction(room)) clearRoom(room.code)
+  },[dashboard,invite,session?.id,ready,saved])
+
+  function logout(){
+    void run(async()=>{
+      await authRequest('logout',{})
+      socketRef.current?.disconnect()
+      activeRoom.current=''
+      latest.current=undefined
+      localStorage.removeItem('cricverse-room')
+      localStorage.removeItem('cricverse-name')
+      setName('');setCode('');setRoomDialog(null)
+      setRoom(undefined);setSaved(undefined);setSession(null)
+      navigate('/login',{replace:true})
+    })
+  }
+  function roomDeleted(code:string) {
+    // Invalidate list reads started before this commit, including the background poll.
+    listEpoch.current++
+    if(deletion.current===code) deletion.current=''
+    clearRoom(code)
+    setSaved(items=>items?.filter(item=>item.code!==code))
+    refreshTeams(n=>n+1)
+    setNotice('Room deleted for all participants.')
+  }
+  async function remove(item:Room){
+    if(deletion.current) return
+    deletion.current=item.code
+    setDeleting(item.code)
+    setDeleteError('')
+    setNotice('')
+    try {
+      const result=await send<{code:string}>('deleteRoom',item.code)
+      // The broadcast may already have confirmed this request.
+      if(deletion.current===item.code && result.code===item.code) roomDeleted(item.code)
+    } catch(err) {
+      if(deletion.current===item.code) setDeleteError('Could not confirm deletion. '+errorText(err))
+    } finally {
+      deletion.current=''
+      setDeleting('')
     }
-    setIntent(mode)
-  }}>
+  }
+  function teamCard(item:Room,detail=false){
+    const manager=item.members[uid]
+    const team=manager?.team
+    const squad=team && item.teams[team]
+    const exited=manager?.exited && isLiveAuction(item)
+    const complete=item.phase==='complete'
+    const status=complete?'Auction complete':item.phase==='waiting'?'Waiting lobby':exited?'Exited':'Live auction'
+    const path='/teams/'+item.code
+    return <article key={item.code} className="cv-card">
+      <div className="cv-row"><span className="cv-status" data-live={!exited && isLiveAuction(item)}>{status}</span><small>Room {item.code}</small></div>
+      <div className="cv-title">{team && <TeamBadge team={team}/>}<h2>{detail?item.name:<Link to={path}>{item.name}</Link>}</h2></div>
+      {squad ? <>
+        <div className="cv-stats"><div>Remaining purse<strong>{money(squad.purse)}</strong></div>
+        <div>Players<strong>{squad.squad.length}{item.squadLimit && ' / '+item.squadLimit}</strong></div></div>
+        {squad.squad.length>0 && <ul>{squad.squad.map(p=><li key={p.id}><span>{p.name}</span><b>{money(p.price)}</b></li>)}</ul>}
+      </> : <p>{manager?'Select a franchise in the lobby.':'Spectator access'}</p>}
+      {detail && <p>{Object.keys(item.members).length} managers · {item.bidSeconds ?? bidTimer.default}s per player</p>}
+      <footer>
+        {exited?<span>Results available after the auction</span>:<Link className="cv-action" to={path+(complete?'/scoreboard':'/auction')}>
+          {complete?'View Scoreboard':item.phase==='waiting'?'Open lobby':'Open auction'}</Link>}
+        {!detail && <Link to={path}>Details</Link>}
+        {manager && (item.creator??item.host)===uid && !isLiveAuction(item) &&
+          <ConfirmAction label={deleting===item.code?"Deleting…":"Delete Room"} disabled={!ready || pending || !!deleting} onConfirm={()=>remove(item)}
+            message={'Permanently delete “'+item.name+'” ('+item.code+')? All participants will lose this room, its squads, bid history and scoreboard. This cannot be undone.'}/>}
+      </footer>
+    </article>
+  }
+
+  if(loading)return <LoadingIndicator>Restoring session…</LoadingIndicator>
+  if(!session || (pathname==='/' && !invite)){
+    if(!['/','/login','/signup'].includes(pathname) || (pathname==='/' && invite))
+      return <Navigate to={'/login'+search} replace/>
+    return <Landing profile={session ? name || 'Manager' : undefined} invite={pathname!=='/'} onStart={mode=>{
+      setError('')
+      if(session){
+        if(mode==='create-only' || mode==='join') setRoomDialog(mode==='join'?'join':'create')
+        navigate('/teams')
+        return
+      }
+      navigate((mode==='close'?'/':mode==='register'?'/signup':'/login')+search)
+    }}>
     <form id="account" onSubmit={authenticate}>
         {error && <p role="alert">{error}</p>}<h2>{registering ? 'Create your account' : 'Sign in'}</h2>
         <label>Email<input type="email" autoComplete="username" required maxLength={254}
@@ -380,86 +504,52 @@ function App() {
         <label>Password<input type="password" autoComplete={registering ? 'new-password' : 'current-password'}
           required minLength={8} maxLength={128} value={password} onChange={e => setPassword(e.target.value)}/></label>
         <button className="primary" disabled={pending}>{registering ? 'Register' : 'Sign in'}</button>
-        <button type="button" disabled={pending} onClick={() => { setRegistering(!registering); setError('') }}>
+        <Link to={(registering ? "/login" : "/signup")+search} onClick={()=>setError("")}>
           {registering ? 'Already registered? Sign in' : 'Create an account'}
-        </button>
+        </Link>
       </form>
-  </Landing>
-  {session && roomDialog && <dialog ref={dialogRef} className="room-dialog" aria-labelledby="room-title"
-    onCancel={e=>{if(pending)e.preventDefault()}}
-    onClose={()=>{setRoomDialog(null);setError('')}}
-    onClick={e=>{if(e.target===e.currentTarget && !pending) dialogRef.current?.close()}}>
-    <div className="room-content">
-      <div className="room-heading">
-        <h2 id="room-title">{roomDialog==='create'?'Create Room':'Join Room'}</h2>
-        <button type="button" disabled={pending} aria-label="Close" onClick={()=>dialogRef.current?.close()}>×</button>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {room && isLiveAuction(room) ? <p>Exit your live auction before entering another room.</p>
-        : roomDialog==='create' ? createForm : joinForm}
-    </div>
-  </dialog>}
-  </>
 
-  const teamsHeading = <div className="teams-heading">
-    <h1>My Teams</h1>
-    <a className="game-link" href="/#home" onClick={() => window.scrollTo(0, 0)}>← Home</a>
-  </div>
+    </Landing>
+  }
+  if(['/', '/login','/signup'].includes(pathname))return <Navigate to={'/teams'+search} replace/>
+  const current=room && room.code===routeCode
+  const scoreboard=pathname.endsWith('/scoreboard')
+  const auctionPage=pathname.endsWith('/auction')
+  if(current && auctionPage && room.phase==='complete' && member)
+    return <Navigate to={'/teams/'+routeCode+'/scoreboard'} replace/>
   return <main>
-    {(!saved && intent !== 'dashboard') && <header className="masthead">
-      <strong className="wordmark">CRIC<span>VERSE</span></strong>
-      {session && <nav aria-label="Game navigation">
-        <a className="game-link" href="/#home">Home</a>
-        {adminPage ? <a className="game-link" href="/">Auction rooms</a> : <button onClick={() => {
-          setIntent('')
-          if (activeRoom.current) clearRoom(activeRoom.current)
-          localStorage.removeItem('cricverse-room')
-          setRoom(undefined)
-          setSaved(undefined)
-        }}>Rooms</button>}
-        {!adminPage && <button disabled={!ready || pending} onClick={() => void run(async () => {
-          setSaved(await send<Room[]>('myTeams', {}))
-          setIntent('')
-        })}>My Teams</button>}
-        {session.admin && !adminPage && <a className="game-link" href="/admin">Admin Panel</a>}
-        <button onClick={() => void run(async () => {
-          await authRequest('logout', {})
-          setSession(null)
-          if (activeRoom.current) clearRoom(activeRoom.current)
-          localStorage.removeItem('cricverse-room')
-          setRegistering(false)
-        })}>Sign out</button>
-      </nav>}
-    </header>}
-    {error && <p className="message" role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {loading ? <p className="session-loading" role="status">Restoring session…</p> : !session ? null : adminPage ? session.admin ? <AdminPanel/> : <p role="alert">Administrator access required.</p> : intent === 'dashboard' ? <section>
-      {teamsHeading}
-      {!error && <p role="status">{ready ? 'Loading teams…' : 'Connecting…'}</p>}
-    </section> : saved ? <section>
-      {teamsHeading}
-      {saved.length === 0 && <p>Your rooms and squads will appear here.</p>}
-      {saved.map(item => {
-        const exited = Boolean(item.members[uid].exited && isLiveAuction(item))
-        const team = item.members[uid].team
-        const squad = team && item.teams[team]
-        return <article className="panel" key={item.code}>
-          <h2>{item.name} {team && <small>{team}</small>}</h2>
-          <p>{item.phase === 'complete' ? 'Auction complete' : item.phase === 'waiting' ? 'Waiting lobby' : exited ? 'Exited · Results available after the auction' : 'Auction in progress'}</p>
-          {squad && <><p>{money(squad.purse)} remaining</p><ul>{squad.squad.map(p => <li key={p.id}>{p.name} · {money(p.price)}</li>)}</ul></>}
-          <button className={item.phase === 'complete' ? 'primary' : undefined} disabled={pending || !ready || exited} onClick={() => void run(async () =>
-            open(await send<RoomSnapshot>('action', { type: 'join', code: item.code, name: item.members[uid].name }), item.members[uid].name)
-          )}>{item.phase === 'complete' ? 'View Scoreboard' : exited ? 'Scoreboard pending' : 'Open room'}</button>
-        </article>
-      })}
-    </section> : !room && activeRoom.current && !ready ? <p role="status">Restoring auction...</p> : !room ? <section>
-      <div className="room-banner">
-        <h1>Auction Rooms</h1>
-      </div>
-      {managerField}
-      <div className="grid">{createForm}{joinForm}
-      </div>
-    </section> : <>
+    <header className="masthead cv-header">
+      <Link className="wordmark" to="/">CRIC<span>VERSE</span></Link>
+      <nav><Link to="/">Home</Link><Link to="/teams" aria-current={dashboard?'page':undefined}>My Teams</Link>
+        {session.admin && <Link to="/admin">Admin Panel</Link>}
+        <button disabled={pending} onClick={logout}>Logout</button>
+      </nav>
+    </header>
+    {deleteError && <Toast error message={deleteError} dismiss={()=>setDeleteError('')}/> }
+    {!deleteError && notice && <Toast message={notice} dismiss={()=>setNotice('')}/>}
+    {error && !roomDialog && <p className="message" role="alert">{error}</p>}
+    {adminPage ? session.admin?<AdminPanel/>:<p role="alert">Administrator access required.</p>
+    : dashboard ? <section>
+      <div className="cv-heading"><h1>My Teams</h1><div className="controls">
+        <button disabled={!ready} onClick={()=>{setError('');setRoomDialog('join')}}>Join Room</button>
+        <button className="primary" disabled={!ready} onClick={()=>{setError('');setRoomDialog('create')}}>Create Room</button>
+      </div></div>
+      {!ready && <LoadingIndicator>Connecting to the auction server…</LoadingIndicator>}
+      {!saved ? ready && (error?<button onClick={()=>{setError('');refreshTeams(n=>n+1)}}>Retry</button>:<LoadingIndicator>Loading teams…</LoadingIndicator>)
+        : saved.length ? <div className="cv-grid">{saved.map(item=>teamCard(item))}</div>
+        : <div className="panel cv-empty"><h2>No teams yet</h2><p>Create a room or join one with a six-character code.</p></div>}
+      {roomDialog && <Modal title={roomDialog==='create'?'Create Room':'Join Room'} busy={pending} close={()=>{setRoomDialog(null);setError('')}}>
+        {error && <p role="alert">{error}</p>}
+        {roomDialog==='create'?createForm:joinForm}
+      </Modal>}
+    </section>
+    : !validCode ? <p role="alert">Invalid room link. <Link to="/teams">Return to My Teams</Link></p>
+    : !room || !current ? <LoadingIndicator>Restoring room…</LoadingIndicator>
+    : !auctionPage && !scoreboard ? <section><h1>Room details</h1>{teamCard(room,true)}</section>
+    : scoreboard ? <section><h1>{room.name}</h1><Link to={'/teams/'+room.code}>Room details</Link>
+      {member ? <RoomStandings key={room.code} code={room.code} complete={room.phase==='complete'} revision={fantasyRevision+squadRevision} myTeam={member.team}/> : <p>Scoreboards are for room members.</p>}
+    </section>
+    : <>
       <div className="roomline">
         <div><h1>{room.name}</h1><p>{ready ? 'Connected' : 'Reconnecting…'} · Room {room.code}</p></div>
         <div className="controls">
@@ -512,11 +602,11 @@ function App() {
                     disabled={pending || Boolean(bidBlock) || !myTeam || total > myTeam.purse}
                     onClick={() => placeBid(increase)}>
                     <strong>+{money(increase)}</strong>
-                    <span>Bid {money(total)}</span>
+                    <span aria-live="polite">{placing === increase ? 'Placing bid...' : 'Bid ' + money(total)}</span>
                   </button>
                 })}
               </div> : <button type="button" className="primary bid" disabled={pending || Boolean(bidBlock)}
-                onClick={() => placeBid()}>Bid {money(nextBid(room))}</button>}
+                aria-busy={placing === 0} onClick={() => placeBid()}>{placing === 0 ? 'Placing bid...' : 'Bid ' + money(nextBid(room))}</button>}
               <div className="skip-controls">
                 <button type="button" disabled={pending || !ready || !seconds || !myTeam || full || hasSkipped || committedBid}
                   onClick={() => action('skip', { lot: room.index })}>{hasSkipped ? 'Skipped' : 'Skip Player'}</button>
@@ -529,6 +619,9 @@ function App() {
             </div>}
         </section>
         <section className="panel"><h2>Franchise Squads</h2>
+          <details><summary>Bid history</summary>
+            <ol>{room.bidHistory?.map((entry, i) => <li key={i}>{room.pool[entry.lot]?.name} / {entry.team} / {money(entry.amount)}</li>)}</ol>
+          </details>
           {myTeam && <div className="purse"><span>Your remaining purse</span><strong>{money(myTeam.purse)}</strong><progress aria-label="Remaining purse" value={myTeam.purse} max={room.budget}/></div>}
           {Object.entries(room.teams).map(([team, squad]) => <details key={team} open={team === member?.team || undefined}>
             <summary>{team} · {money(squad.purse)} left · {squad.squad.length}{room.squadLimit && <>/{room.squadLimit}</>} players</summary>
@@ -536,12 +629,12 @@ function App() {
           </details>)}
         </section>
       </div>}
-      <RoomStandings key={room.code} code={room.code} complete={room.phase === 'complete'} revision={fantasyRevision + squadRevision + (room.phase === 'waiting' ? room.version : 0)} myTeam={member?.team}/>
+      {member && <RoomStandings key={room.code} code={room.code} complete={room.phase === 'complete'} revision={fantasyRevision + squadRevision + (room.phase === 'waiting' ? room.version : 0)} myTeam={member?.team}/>}
     </>}
   </main>
 }
 
-const root = createRoot(document.getElementById('root')!)
-root.render(<App/>)
-
-
+const paths=['/', '/login','/signup','/admin','/teams','/teams/:teamId','/teams/:teamId/auction','/teams/:teamId/scoreboard','*']
+createRoot(document.getElementById('root')!).render(<BrowserRouter><Routes>
+  {paths.map(path=><Route key={path} path={path} element={<App/>}/>)}
+</Routes></BrowserRouter>)

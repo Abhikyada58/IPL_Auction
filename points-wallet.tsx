@@ -23,12 +23,12 @@ export function PointsWallet({selected,choose,children}:{
   useEffect(()=>{
     if(!touchOpen) return
     const outside = (e:PointerEvent)=>{
-      if(!ref.current?.contains(e.target as Node) && !dialog.current?.open) setTouchOpen(false)
+      if(!ref.current?.contains(e.target as Node) && !dialog.current) setTouchOpen(false)
     }
     document.addEventListener('pointerdown',outside)
     return ()=>document.removeEventListener('pointerdown',outside)
   },[touchOpen])
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
   const origin = useRef<HTMLButtonElement | null>(null)
   const closing = useRef(false)
 
@@ -54,7 +54,8 @@ export function PointsWallet({selected,choose,children}:{
   useLayoutEffect(()=>{
     if (!selected) return
     const panel = dialog.current!
-    panel.showModal()
+
+    panel.querySelector('button')?.focus()
     panel.scrollTop=0
     moveCard(false)
   },[selected])
@@ -63,7 +64,7 @@ export function PointsWallet({selected,choose,children}:{
     if(closing.current) return
     closing.current=true
     await moveCard(true)?.finished.catch(()=>{})
-    dialog.current?.close()
+
     choose(null)
     closing.current=false
   }
@@ -87,13 +88,13 @@ export function PointsWallet({selected,choose,children}:{
       </div>
     </div>
   </div>
-  <dialog id="guide-detail" ref={dialog} data-guide={selected}
+  {selected && <div className="cv-overlay" onKeyDown={e=>{if(e.key==="Escape")void close()}}><div role="dialog" aria-modal="true" className="cv-window" id="guide-detail" ref={dialog} data-guide={selected}
     aria-label={selected==='points'?'Fantasy Points':'Auction Rules'}
-    onCancel={e=>{e.preventDefault();void close()}}
+
     onClick={e=>{if(e.target===e.currentTarget)void close()}}>
     <div className="rule-columns">
       <button type="button" className="return-card" aria-label="Return card to wallet" onClick={close}>×</button>
       {children}
     </div>
-  </dialog></>
+  </div></div>}</>
 }

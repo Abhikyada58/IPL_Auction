@@ -74,9 +74,9 @@
 .cinema .finish img{object-fit:contain;object-position:right}
 .cinema footer{flex-wrap:wrap;margin-bottom:0;padding:32px 0;border-top:1px solid var(--line)}
 .cinema footer p{width:100%;font-size:13px}
-.cinema dialog{background:var(--paper);border:1px solid var(--line);width:min(94%,470px);border-radius:16px}
-.cinema dialog::backdrop{background:#17203366;backdrop-filter:blur(8px)}
-.cinema dialog>button{float:right}
+.cinema .cv-window{background:var(--paper);border:1px solid var(--line);width:min(94%,470px);border-radius:16px}
+.cinema .cv-window::backdrop{background:#17203366;backdrop-filter:blur(8px)}
+.cinema .cv-window>button{float:right}
 .cinema form{background:none;border:none;box-shadow:none;clear:both}
 .cinema input{background:var(--cream);max-width:100%}
 @keyframes drift{to{transform:translateY(-12px);opacity:.93}}

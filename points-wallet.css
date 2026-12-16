@@ -79,7 +79,7 @@
  .royal .wallet-body button.guide-choice{position:static;width:50%;height:auto;align-items:center}
  .points-wallet{height:auto;padding:12px}
 }
-html:has(#guide-detail[open]){overflow:hidden}
+html:has(#guide-detail){overflow:hidden}
 .cinema #guide-detail{
   --card-color:#dedede;--card-ink:#191919;
   width:min(92vw,560px);max-height:86dvh;padding:0;border:1px solid white;
@@ -94,5 +94,33 @@ html:has(#guide-detail[open]){overflow:hidden}
 .royal #guide-detail .return-card{position:absolute;right:14px;top:14px;width:42px;height:42px;min-height:0;padding:0;border-radius:50%;background:white;color:#172033;font-size:26px}
 .royal .wallet-body .guide-choice[aria-expanded=true]{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
- #guide-detail[open] article>:not(h3){animation:guide-reveal .22s .36s backwards}
+ #guide-detail article>:not(h3){animation:guide-reveal .22s .36s backwards}
+}
+
+/* A retained transform makes the animated section the fixed overlay's containing block. */
+.cinema #rules.shown { animation-fill-mode: backwards }
+.cinema #rules:has(#guide-detail) { transform:none !important }
+#rules .cv-overlay { overflow:clip; overscroll-behavior:none }
+#rules #guide-detail[data-guide=rules] {
+  max-height:calc(100dvh - 24px);
+  overflow:clip;
+}
+@media (max-height:680px), (max-width:540px) {
+  #rules #guide-detail[data-guide=rules] article {
+    padding:0 16px 16px;
+    background:linear-gradient(var(--card-color) 52px,white 52px)
+  }
+  #rules #guide-detail[data-guide=rules] h3 {line-height:52px;margin-bottom:0;font-size:19px}
+  #guide-detail[data-guide=rules] .return-card {top:8px;right:10px;width:36px;height:36px}
+  #guide-detail[data-guide=rules] li {font-size:14px;line-height:1.4;padding:12px 0 0 32px}
+  #guide-detail[data-guide=rules] li::before {font-size:18px}
+}
+@media (max-height:680px) and (min-width:520px) {
+  #rules #guide-detail[data-guide=rules] { width:min(94vw, 900px) }
+  #guide-detail[data-guide=rules] ol {display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
+}
+@media (max-height:560px) and (max-width:599px), (max-height:400px) {
+  #guide-detail[data-guide=rules] li {font-size:13px;line-height:1.3;padding:7px 0 0 26px}
+  #guide-detail[data-guide=rules] li::before {font-size:15px}
+  #guide-detail[data-guide=rules] strong {margin-bottom:2px}
 }

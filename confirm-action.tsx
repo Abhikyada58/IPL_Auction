@@ -1,23 +1,66 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
-export function ConfirmAction({ label, message, disabled, onConfirm }: {
-  label: string
-  message?: string
-  disabled: boolean
-  onConfirm: () => void
+export function LoadingIndicator({children}: {children: ReactNode}) {
+  return <p className="loading-line" role="status">{children}</p>
+}
+
+export function Toast({message, dismiss, error=false}: {error?:boolean; message:string; dismiss:()=>void}) {
+  const close = useRef(dismiss)
+  close.current = dismiss
+  useEffect(() => {
+    const timer = setTimeout(() => close.current(), 4000)
+    return () => clearTimeout(timer)
+  }, [message])
+  return <aside className="team-toast" role={error?"alert":"status"}>{message}<button onClick={dismiss} aria-label="Dismiss">×</button></aside>
+}
+
+export function Modal({title, children, close, busy=false}: {
+  title:string; children:ReactNode; close:()=>void; busy?:boolean
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement
+    const root = document.getElementById('root')!
+    root.inert = true
+    panel.current?.focus()
+    return () => { root.inert = false; previous?.focus() }
+  }, [])
+  return createPortal(<div className="cv-overlay" onKeyDown={e=>{
+    if(e.key==='Escape' && !busy) close()
+    if(e.key==='Tab'){
+      const nodes = panel.current!.querySelectorAll<HTMLElement>('button:enabled,input:enabled,summary,a[href],select:enabled')
+      const first=nodes[0], last=nodes[nodes.length-1]
+      if(!first || (e.shiftKey && (e.target===first || e.target===panel.current)) || (!e.shiftKey && e.target===last)){
+        e.preventDefault()
+        ;(e.shiftKey ? last : first)?.focus()
+      }
+    }
+  }}>
+    <div ref={panel} className="room-dialog cv-modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+      <div className="room-heading"><h2>{title}</h2><button aria-label="Close" disabled={busy} onClick={close}>×</button></div>
+      {children}
+    </div>
+  </div>,document.body)
+}
+
+export function ConfirmationModal({label,message,disabled,onConfirm,close}:{
+  label:string;message:string;disabled:boolean;onConfirm:()=>void;close:()=>void
+}) {
+  return <Modal title={label} close={close} busy={disabled}>
+    <p>{message}</p><div className="controls">
+      <button type="button" disabled={disabled} onClick={close}>Cancel</button>
+      <button className="cv-danger" type="button" disabled={disabled} onClick={()=>{close();onConfirm()}}>{label}</button>
+    </div>
+  </Modal>
+}
+
+export function ConfirmAction({label,message,disabled,onConfirm}:{
+  label:string;message?:string;disabled:boolean;onConfirm:()=>void
+}) {
+  const [show,setShow]=useState(false)
   return <>
-    <button className="exit-room" type="button" disabled={disabled}
-      onClick={() => message ? dialog.current?.showModal() : onConfirm()}>{label}</button>
-    <dialog className="confirm-action" ref={dialog} aria-label={label}>
-      <h2>{label}</h2>
-      <p>{message}</p>
-      <div className="controls">
-        <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
-        <button className="exit-room" type="button" disabled={disabled}
-          onClick={() => { dialog.current?.close(); onConfirm() }}>{label}</button>
-      </div>
-    </dialog>
+    <button type="button" className="exit-room" disabled={disabled} onClick={()=>message ? setShow(true) : onConfirm()}>{label}</button>
+    {show && message && <ConfirmationModal {...{label,message,disabled,onConfirm}} close={()=>setShow(false)}/>}
   </>
 }

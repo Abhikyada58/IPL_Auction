@@ -39,12 +39,12 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
  const [query,search]=useState('')
  const [active,select]=useState('home')
  const [menu,toggle]=useState(false)
- const dialog=useRef<HTMLDialogElement>(null)
+ const dialog=useRef<HTMLDivElement>(null)
  const ice=useRef<HTMLCanvasElement>(null)
  function closeAccount(){
    if(dialog.current){
      breakIce(dialog.current)
-     dialog.current.close()
+     onStart('close')
    }
  }
  useLayoutEffect(()=>{
@@ -54,11 +54,12 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
 
 
  const ball=useRef<HTMLCanvasElement>(null)
- useLayoutEffect(()=>{if(profile && dialog.current?.open) closeAccount()},[profile])
- function go(mode:string){toggle(false);onStart(mode);if(!profile){dialog.current?.showModal();if(ice.current && dialog.current)frost(ice.current,dialog.current)}}
+ useLayoutEffect(()=>{
+   if(invite && ice.current && dialog.current){dialog.current.querySelector('input')?.focus();frost(ice.current,dialog.current)}
+ },[invite])
+ function go(mode:string){toggle(false);onStart(mode)}
  useEffect(()=>{
  fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))
- if(!profile&&(invite||location.hash==='#account'||location.pathname==='/admin'))go('login')
  const observer=new IntersectionObserver(entries=>entries.forEach(e=>{
  if(e.isIntersecting){e.target.classList.add('shown');if(e.target.id)select(e.target.id)}
  }),{rootMargin:'0px 0px -15%'})
@@ -70,11 +71,11 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
  return ()=>{live=false;dispose?.();observer.disconnect()}
  },[])
  const stars=data?.players.filter(portrait).sort((a,b)=>Number(portrait(b).includes("wisden.com"))-Number(portrait(a).includes("wisden.com")))??[]
- const nav=Object.entries(links).map(([id,title])=><a key={id} href={'#'+id} aria-current={active===id?'location':undefined} onClick={e=>{if(profile){e.preventDefault();document.getElementById(id)?.scrollIntoView()}toggle(false)}}>{title}</a>)
+ const nav=Object.entries(links).map(([id,title])=><a key={id} href={'#'+id} aria-current={active===id?'location':undefined} onClick={e=>{e.preventDefault();document.getElementById(id)?.scrollIntoView();toggle(false)}}>{title}</a>)
  const logo=<strong className="brand">CRIC<span>VERSE</span><em>IPL AUCTION</em></strong>
  return <main className="cinema royal"><div className="showcase">
  <div className="bar">{logo}<nav className={menu?'opened':''}>{nav}</nav>
- {profile?<button onClick={()=>go('dashboard')}>{profile} · Dashboard</button>:<><button className="plain" onClick={()=>go('login')}>Login</button><button className="launch" onClick={()=>go('register')}>Sign up →</button></>}
+ {profile?<button onClick={()=>go('dashboard')}>My Teams</button>:<><button className="plain" onClick={()=>go('login')}>Login</button><button className="launch" onClick={()=>go('register')}>Sign up →</button></>}
  <button className="hamb" aria-label="Navigation" aria-expanded={menu} onClick={()=>toggle(!menu)}>☰</button></div>
  <div id="home" onPointerMove={e=>{
    if(e.pointerType!=='mouse'||matchMedia('(prefers-reduced-motion: reduce)').matches)return
@@ -110,10 +111,10 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
  {data?<><button onClick={()=>expand(!all)}>{all?'Show all players':'Search players'}</button> {all&&<input aria-label="Find player" placeholder="Find player" value={query} onChange={e=>search(e.target.value)}/>}
  {all ? <PhotoGallery key={query.trim().toLowerCase()}>
    {data.players.filter(p=>p.name.toLowerCase().includes(query.trim().toLowerCase())).map(p=><Card key={p.id} p={p}/>)}
- </PhotoGallery> : <PhotoGallery key="pool">{[...stars,...data.players.filter(p=>!portrait(p))].map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>}</>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <button onClick={()=>location.reload()}>Reload</button></p>}</section>
+ </PhotoGallery> : <PhotoGallery key="pool">{[...stars,...data.players.filter(p=>!portrait(p))].map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>}</>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <button onClick={()=>{set(undefined);fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))}}>Retry</button></p>}</section>
  <AuctionGuide/>
  <footer>{logo}<nav>{nav}</nav><p>© {new Date().getFullYear()} CRICVERSE · Unofficial multiplayer cricket auction simulation. No IPL affiliation.</p></footer>
- <dialog className="account-ice" ref={dialog} aria-label="Account" onCancel={e=>{e.preventDefault();closeAccount()}}><canvas ref={ice} aria-hidden="true"/><button aria-label="Close" onClick={closeAccount}>×</button>{children}</dialog>
+ {invite && <div className="cv-overlay" onKeyDown={e=>{if(e.key==="Escape")closeAccount()}}><div role="dialog" aria-modal="true" className="account-ice cv-window" ref={dialog} aria-label="Account"><canvas ref={ice} aria-hidden="true"/><button aria-label="Close" onClick={closeAccount}>×</button>{children}</div></div>}
  </main>
 }
 
