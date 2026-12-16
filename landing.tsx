@@ -54,6 +54,7 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
 
 
  const ball=useRef<HTMLCanvasElement>(null)
+ useLayoutEffect(()=>{if(profile && dialog.current?.open) closeAccount()},[profile])
  function go(mode:string){toggle(false);onStart(mode);if(!profile){dialog.current?.showModal();if(ice.current && dialog.current)frost(ice.current,dialog.current)}}
  useEffect(()=>{
  fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))
@@ -106,10 +107,10 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
  </aside></div></div>
  <JerseyRail/>
  <section id="players"><small>IPL auction pool</small><h2>The stars are up for auction</h2>
- {data?<><button onClick={()=>expand(!all)}>{all?'Show featured':'View all players'}</button> {all&&<input aria-label="Find player" placeholder="Find player" value={query} onChange={e=>search(e.target.value)}/>}
+ {data?<><button onClick={()=>expand(!all)}>{all?'Show all players':'Search players'}</button> {all&&<input aria-label="Find player" placeholder="Find player" value={query} onChange={e=>search(e.target.value)}/>}
  {all ? <PhotoGallery key={query.trim().toLowerCase()}>
    {data.players.filter(p=>p.name.toLowerCase().includes(query.trim().toLowerCase())).map(p=><Card key={p.id} p={p}/>)}
- </PhotoGallery> : <PhotoGallery key="featured">{(stars.length?stars:data.players).map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>}</>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <button onClick={()=>location.reload()}>Reload</button></p>}</section>
+ </PhotoGallery> : <PhotoGallery key="pool">{[...stars,...data.players.filter(p=>!portrait(p))].map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>}</>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <button onClick={()=>location.reload()}>Reload</button></p>}</section>
  <AuctionGuide/>
  <footer>{logo}<nav>{nav}</nav><p>© {new Date().getFullYear()} CRICVERSE · Unofficial multiplayer cricket auction simulation. No IPL affiliation.</p></footer>
  <dialog className="account-ice" ref={dialog} aria-label="Account" onCancel={e=>{e.preventDefault();closeAccount()}}><canvas ref={ice} aria-hidden="true"/><button aria-label="Close" onClick={closeAccount}>×</button>{children}</dialog>

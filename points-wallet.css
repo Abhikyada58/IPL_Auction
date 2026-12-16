@@ -25,7 +25,13 @@
 }
 .wallet-back {transform:translateZ(-15px);background:linear-gradient(#94999f,#ebedf0)}
 .wallet-face {transform-origin:bottom;transform:translateZ(18px) rotateX(-12deg);position:absolute;inset:0;border-radius:inherit;background:repeating-linear-gradient(0deg,#ffffff21 0 1px,transparent 1px 3px)}
-.wallet-face span {position:absolute;bottom:8px;left:14px;font:italic 800 26px var(--display);color:#404246;text-shadow:1px 1px white}
+.wallet-face canvas {
+  position:absolute;bottom:8%;left:7%;width:23%;height:auto;aspect-ratio:1;
+  filter:drop-shadow(1px 4px 3px #32101255);
+  background:linear-gradient(135deg,transparent 46%,ivory 47% 49%,transparent 50% 51%,ivory 52% 54%,transparent 55%),
+    radial-gradient(circle at 32% 24%,#ff6455,#ba0b1c 47%,#490413 80%);
+  border-radius:50%;background-clip:content-box;box-sizing:border-box;border:1px solid transparent;
+}
 .wallet-band {inset:15px -5px auto;height:14px;transform:translateZ(37px);border-radius:4px}
 #rules .rule-columns {grid-template-columns:minmax(0,1fr);max-width:760px;margin:auto}
 #rules .rule-columns article {animation:guide-reveal .32s ease-out}
@@ -36,7 +42,7 @@
   position:absolute;top:0;left:9px;width:152px;height:94px;
   display:flex;align-items:flex-start;justify-content:center;
   padding:19px 3px;border:1px solid #ffffffcc;border-radius:12px;
-  background:linear-gradient(135deg,#ded6c1,#b7b09e);color:#241f18;
+  background:linear-gradient(135deg,#f2f2f2,#dedede);color:#191919;
   box-shadow:inset 0 2px #fff6,0 5px 14px #14233632;
   font:800 14px/1.3 var(--display);text-transform:uppercase;
   --spread:translate3d(-79px,-74px,3px) rotate(-7deg);
@@ -44,7 +50,7 @@
 }
 .royal .wallet-body button[data-choice=rules]{
   --spread:translate3d(79px,-74px,4px) rotate(7deg);
-  background:linear-gradient(135deg,var(--brand),#463720);color:white;
+  background:linear-gradient(135deg,var(--brand),#303030);color:white;
 }
 .royal .wallet-body button.guide-choice:is(:hover,:focus-visible,[aria-pressed=true]){
   transform:translateY(-14px) var(--spread);
@@ -75,7 +81,7 @@
 }
 html:has(#guide-detail[open]){overflow:hidden}
 .cinema #guide-detail{
-  --card-color:#b7b09e;--card-ink:#241f18;
+  --card-color:#dedede;--card-ink:#191919;
   width:min(92vw,560px);max-height:86dvh;padding:0;border:1px solid white;
   border-radius:18px;background:var(--card-color);box-shadow:0 25px 80px #17203355;
   overscroll-behavior:contain;

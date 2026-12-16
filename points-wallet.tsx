@@ -10,6 +10,15 @@ export function PointsWallet({selected,choose,children}:{
   choose: (choice:GuideChoice|null)=>void
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const ball = useRef<HTMLCanvasElement>(null)
+  useEffect(()=>{
+    let active = true
+    let dispose: (()=>void) | undefined
+    import('./ball').then(({mount})=>{
+      if(active && ball.current) dispose = mount(ball.current,true)
+    }).catch(()=>{})
+    return ()=>{active=false;dispose?.()}
+  },[])
   const [touchOpen,setTouchOpen] = useState(false)
   useEffect(()=>{
     if(!touchOpen) return
@@ -73,7 +82,7 @@ export function PointsWallet({selected,choose,children}:{
             onClick={event=>{origin.current=event.currentTarget;choose(key)}}>
             {key==='points'?'Fantasy Points':'Auction Rules'}
           </button>)}
-        <div className="wallet-face" aria-hidden="true"><span>CV</span></div>
+        <div className="wallet-face" aria-hidden="true"><canvas ref={ball} width="96" height="96"/></div>
         <div className="wallet-band"/>
       </div>
     </div>

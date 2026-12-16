@@ -1,11 +1,11 @@
 .cinema.royal dialog.account-ice {
-  background:linear-gradient(135deg,#ebe2ccef,var(--paper) 28%,#f8f3e6fa 72%,#ded6c1f5);
+  background:linear-gradient(135deg,#f8f8f8ef,var(--paper) 28%,#fffffffa 72%,#f2f2f2f5);
   border:1px solid white;
   box-shadow:0 24px 70px #142f5244,inset 0 0 18px #b6dfff99;
   max-height:94dvh;
 }
 .cinema.royal dialog.account-ice::backdrop {
-  background:linear-gradient(125deg,#cfc6b166,#ffffff25,#b7b09e55);
+  background:linear-gradient(125deg,#dedede66,#ffffff25,#dedede55);
   backdrop-filter:blur(13px);
 }
 .account-ice canvas,.ice-break{

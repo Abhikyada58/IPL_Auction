@@ -1,11 +1,11 @@
 /* Shared surfaces and type */
 :root {
-  --line:#cfc6b1;
+  --line:#dedede;
   --shadow:0 12px 34px rgb(39 31 34 / .075),0 2px 5px rgb(39 31 34 / .04),inset 0 1px white;
-  --halo:0 6px 18px #ac302532,inset 0 1px #ffffff59;
-  --ice:linear-gradient(120deg,var(--paper) 20%,#ebe2cc 62%,#ded6c1);
+  --halo:0 6px 18px #19191932,inset 0 1px #ffffff59;
+  --ice:linear-gradient(120deg,var(--paper) 20%,#f8f8f8 62%,#f2f2f2);
 }
-body {background:radial-gradient(ellipse at 75% -15%,#ded6c1,transparent 46rem),var(--cream);line-height:1.5}
+body {background:radial-gradient(ellipse at 75% -15%,#f2f2f2,transparent 46rem),var(--cream);line-height:1.5}
 main:not(.cinema) :is(h1,h2,h3),.cinema :is(h2,h3),.countdown,.works-wheel-current strong {
   font-family:var(--display);letter-spacing:-.045em;line-height:1.16;overflow-wrap:anywhere
 }
@@ -18,27 +18,27 @@ main:not(.cinema) h2,.cinema dialog h2 {font-size:clamp(1.3rem,2.25vw,1.95rem)}
 .masthead,.royal .bar {background:var(--glass);backdrop-filter:blur(20px);border:1px solid #fff;box-shadow:var(--shadow)}
 .royal .bar{border-radius:20px 20px 0 0;padding-block:14px}
 .royal .bar a {color:var(--muted);font-weight:700}
-.royal .bar a:is(:hover,[aria-current]) {background:#ebe2cc;color:#85221e;box-shadow:none}
+.royal .bar a:is(:hover,[aria-current]) {background:#f8f8f8;color:#191919;box-shadow:none}
 .royal .bar nav{box-shadow:none;background:transparent}
 .masthead{padding:16px 20px;gap:16px}
 .masthead nav,.fantasy-admin nav{gap:8px}
 button,.game-link,.cinema button {font-weight:700;line-height:1.35;border-radius:10px}
-button.primary,.royal button.launch,button[aria-pressed=true] {box-shadow:var(--halo);background:var(--action);color:white;border-color:var(--brand)}
-button.primary:enabled:hover,.royal button.launch:enabled:hover{box-shadow:0 9px 24px #ac30254a;filter:brightness(1.04)}
+button.primary,.royal button.launch,button[aria-pressed=true] {box-shadow:var(--halo);background:var(--action);color:var(--ink);border-color:#d6b200}
+button.primary:enabled:hover,.royal button.launch:enabled:hover{box-shadow:0 9px 24px #1919194a;filter:brightness(1.04)}
 button:disabled{opacity:.7}
 input,select,.cinema input {min-height:46px;background:var(--paper);color:var(--ink);border:1px solid #938974;transition:box-shadow .18s}
-input:focus,select:focus {box-shadow:0 0 0 4px #cc432b24}
+input:focus,select:focus {box-shadow:0 0 0 4px #ffd81f24}
 input[type=checkbox]{min-height:auto}
 form,.panel,.stage,.cinema dialog,.confirm-action,.rule-columns article {border:1px solid var(--line);background:var(--paper);box-shadow:var(--shadow);border-radius:16px;min-width:0}
 .cinema dialog form {border:0;box-shadow:none}
 .cinema dialog::backdrop,.confirm-action::backdrop {background:#31242740;backdrop-filter:blur(10px)}
-.cinema .showcase {background:radial-gradient(ellipse at 66% 30%,#ebe2cc,transparent 60%),linear-gradient(115deg,#fff,#ebe2cc);border:1px solid white;box-shadow:0 22px 66px #31242717}
+.cinema .showcase {background:radial-gradient(ellipse at 66% 30%,#f8f8f8,transparent 60%),linear-gradient(115deg,#fff,#f8f8f8);border:1px solid white;box-shadow:0 22px 66px #31242717}
 .royal .intro h1 {font-size:min(4.6vw,78px)}
 .intro p {color:var(--muted)}
 .royal .tile {box-shadow:var(--shadow);border:1px solid var(--line);background:var(--paper);color:var(--ink)}
 .royal .tile img {filter:none;object-position:50% 45%}
-.royal .tile:after {background:linear-gradient(transparent 27%,#f8f3e6ed 61%,var(--paper) 75%);mix-blend-mode:normal}
-.royal .tile b {background:var(--brand);color:white;box-shadow:var(--halo)}
+.royal .tile:after {background:linear-gradient(transparent 27%,#ffffffed 61%,var(--paper) 75%);mix-blend-mode:normal}
+.royal .tile b {background:var(--accent);color:var(--ink);box-shadow:var(--halo)}
 .royal .tile:hover:enabled{color:var(--cyan);box-shadow:var(--halo)}
 
 
@@ -46,50 +46,50 @@ form,.panel,.stage,.cinema dialog,.confirm-action,.rule-columns article {border:
 
 
 #players,#rules{max-width:1320px;margin-block:clamp(48px,6vw,90px)}
-#players>button {color:var(--cyan);border-color:#80b8ae;background:#ddf2ea}
+#players>button {color:var(--cyan);border-color:#dedede;background:#fef3c6}
 #players>button:hover{color:white;background:var(--brand)}
 .cinema .collect,.player-card {
   border:1px solid transparent;
-  background:var(--foil) padding-box,linear-gradient(135deg,#b7b09e,white 34%,var(--metal) 52%,#b7b09e 75%,#b7b09e) border-box;
+  background:var(--foil) padding-box,linear-gradient(135deg,#dedede,white 34%,var(--metal) 52%,#dedede 75%,#dedede) border-box;
 }
 .cinema .collect strong {font:800 clamp(14px,1.1vw,18px)/1.24 var(--display);letter-spacing:-.035em;text-transform:none;overflow-wrap:anywhere}
 .cinema .collect small {color:var(--muted);line-height:1.45;text-transform:none;font-weight:600}
 .cinema .collect b {color:var(--brand)}
-.royal .rail .tile:nth-child(2) b {background:var(--cyan);box-shadow:0 5px 14px #00665f30}
+
 .royal .pool-link {color:var(--cyan)}
-.cinema .points-wallet{background:radial-gradient(ellipse at center,var(--paper),#ded6c1);border:1px solid #cfc6b1;box-shadow:var(--shadow)}
+.cinema .points-wallet{background:radial-gradient(ellipse at center,var(--paper),#f2f2f2);border:1px solid #dedede;box-shadow:var(--shadow)}
 #rules .guide-choice {font:800 14px/1.25 var(--display);text-transform:none}
 #rules #guide-detail h3{font-size:clamp(17px,4.5vw,23px);text-transform:none;line-height:70px}
 #rules .return-card {color:var(--brand)}
 .cinema footer {border-top:1px solid var(--line)}
 /* Room, auction and standings */
-.room-banner,.panel.final-scoreboard-heading {background:linear-gradient(95deg,var(--paper) 26%,#ebe2ccda 62%,#ded6c142),url(/hall.webp) right 42%/auto 205% no-repeat;border:1px solid var(--line)}
-.panel.final-scoreboard-heading{background-image:linear-gradient(95deg,var(--paper) 36%,#ebe2ccdb 67%,#ebe2cc33),url(/cup.webp)}
+.room-banner,.panel.final-scoreboard-heading {background:linear-gradient(95deg,var(--paper) 26%,#f8f8f8da 62%,#f2f2f242),url(/hall.webp) right 42%/auto 205% no-repeat;border:1px solid var(--line)}
+.panel.final-scoreboard-heading{background-image:linear-gradient(95deg,var(--paper) 36%,#f8f8f8db 67%,#f8f8f833),url(/cup.webp)}
 .roomline h1{overflow-wrap:anywhere}
 .roomline>div {min-width:0}
-.works-wheel-stage {background:radial-gradient(ellipse at center,white 0 24%,#ded6c1 25% 28%,white 29%,#ebe2cc 72%);color:var(--ink)}
+.works-wheel-stage {background:radial-gradient(ellipse at center,white 0 24%,#f2f2f2 25% 28%,white 29%,#f8f8f8 72%);color:var(--ink)}
 .works-wheel-card{background:linear-gradient(150deg,white,color-mix(in srgb,var(--team) 54%,white));border:1px solid var(--team);box-shadow:var(--shadow)}
 .works-wheel-info h3 {font-size:clamp(18px,2vw,26px)}
 .roster li,.purse,.admin-metrics div{background:var(--ice);border-color:var(--line)}
-.purse progress{height:8px;accent-color:var(--cyan)}
-.stage,.lobby {background:linear-gradient(var(--paper),var(--paper)) padding-box,linear-gradient(115deg,#b7b09e,var(--accent),white,var(--brand)) border-box;border:2px solid transparent}
-.live-state[data-live=true]{display:inline-flex;gap:9px;align-items:center;color:var(--cyan);border-color:#81bdb0;background:#dbf3ea;border-radius:24px}
+.purse progress{height:8px;accent-color:var(--accent)}
+.stage,.lobby {background:linear-gradient(var(--paper),var(--paper)) padding-box,linear-gradient(115deg,#dedede,var(--accent),white,var(--brand)) border-box;border:2px solid transparent}
+.live-state[data-live=true]{display:inline-flex;gap:9px;align-items:center;color:var(--cyan);border-color:#e1c350;background:#fef3c6;border-radius:24px}
 .live-state[data-live=true]::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--cyan);flex:none}
 .player-profile {min-width:0;overflow-wrap:anywhere}
-.player-portrait {background:radial-gradient(ellipse at 60% 33%,white,var(--tint,#ded6c1))}
+.player-portrait {background:radial-gradient(ellipse at 60% 33%,white,var(--tint,#f2f2f2))}
 .highest-bid strong,.purse strong,.admin-metrics strong {font-family:var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.035em;color:var(--cyan)}
 .highest-bid strong{display:inline-block}
-.countdown {letter-spacing:-.06em;box-shadow:0 6px 18px #ac30251c}
+.countdown {letter-spacing:-.06em;box-shadow:0 6px 18px #1919191c}
 .countdown small{font:700 11px var(--body);letter-spacing:0}
 .bid-options button {min-height:66px}
-.skip-controls button {background:var(--paper);color:var(--cyan);border-color:#b7b09e}
+.skip-controls button {background:var(--paper);color:var(--cyan);border-color:#dedede}
 .result.sold,.scoreboard-winner {background:linear-gradient(112deg,#fff4d1,white 48%,#fff7dc);border:1px solid var(--metal);color:#784d00}
 .result.sold strong{font-family:var(--display);letter-spacing:.05em}
-.scoreboard-table thead,.scoreboard-squad thead,.fantasy-admin thead{background:#ebe2cc;color:#241f18}
-.scoreboard-table tr[data-own=true]{background:#ebe2cc}
+.scoreboard-table thead,.scoreboard-squad thead,.fantasy-admin thead{background:#f8f8f8;color:#191919}
+.scoreboard-table tr[data-own=true]{background:#f8f8f8}
 .admin-row,.leaderboard-row,.scoreboard-table tbody tr,.fantasy-admin tbody tr{transition:background-color .2s}
 .admin-row:hover,.leaderboard-row:hover,.scoreboard-table tbody tr:hover,.fantasy-admin tbody tr:hover{background:var(--mint)}
-.admin-metrics div{border-top:2px solid #b7b09e}
+.admin-metrics div{border-top:2px solid #dedede}
 .fantasy-admin nav button[aria-pressed=true]:hover{background:var(--action)}
 @media(prefers-reduced-motion:no-preference){
  .live-state[data-live=true]::before{animation:live-ring 2s infinite}
@@ -100,8 +100,8 @@ form,.panel,.stage,.cinema dialog,.confirm-action,.rule-columns article {border:
  .admin-metrics div:hover,.roster li:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
 }
 @keyframes edge-light{to{background-position:0 0,100% 0}}
-@keyframes live-ring{0%,100%{box-shadow:0 0 0 0 #cc432b00}30%{box-shadow:0 0 0 3px #cc432b46}75%{box-shadow:0 0 0 7px #cc432b00}}
-@keyframes bid-arrival{from{opacity:.3;transform:translateY(6px) scale(.93)}65%{color:#cc432b;transform:scale(1.08)}}
+@keyframes live-ring{0%,100%{box-shadow:0 0 0 0 #ffd81f00}30%{box-shadow:0 0 0 3px #ffd81f46}75%{box-shadow:0 0 0 7px #ffd81f00}}
+@keyframes bid-arrival{from{opacity:.3;transform:translateY(6px) scale(.93)}65%{color:#ffd81f;transform:scale(1.08)}}
 @keyframes stamp{from{opacity:0;transform:scale(1.4) rotate(-8deg)}65%{transform:scale(.95) rotate(2deg)}}
 @media(max-width:960px){
  .royal .bar nav.opened{background:var(--paper);box-shadow:var(--shadow);border-radius:14px}
@@ -144,8 +144,8 @@ form,.panel,.stage,.cinema dialog,.confirm-action,.rule-columns article {border:
  .royal #home .poster {height:calc(100% - 96px);align-self:end}
 }
 .points-wallet{cursor:pointer}
-.points-wallet .wallet-face{background:linear-gradient(120deg,#b7b09e,#fff 38%,#cfc6b1 75%,#ebe2cc)}
-.royal .showcase {background:linear-gradient(115deg,#f8f3e6,#ebe2cc 58%,#ded6c1)}
+.points-wallet .wallet-face{background:linear-gradient(120deg,#dedede,#fff 38%,#dedede 75%,#f8f8f8)}
+.royal .showcase {background:radial-gradient(ellipse at 55% 85%,var(--soft-gold),transparent 54%),white}
 .royal .bar {background:transparent;backdrop-filter:none;box-shadow:none;border:none}
 .royal .bar a,.royal .bar button:not(.launch),.royal .intro>strong {color:var(--ink)}
 .royal .bar a[aria-current]{color:var(--brand)}
@@ -154,8 +154,47 @@ form,.panel,.stage,.cinema dialog,.confirm-action,.rule-columns article {border:
 .royal .tile img{filter:grayscale(.65) sepia(.16)}
 @media(max-width:960px){.royal .bar nav.opened{background:var(--paper)}}
 .royal .tile img[src="/join-room.png"]{filter:none;object-position:50% 47%}
-.royal .tile:has(img[src="/join-room.png"])::after{background:linear-gradient(transparent 39%,#f8f3e6ef 66%,var(--paper) 75%)}
+.royal .tile:has(img[src="/join-room.png"])::after{background:linear-gradient(transparent 39%,#ffffffef 66%,var(--paper) 75%)}
 .royal .tile img[src="/create-room.png"]{filter:none;object-position:35% center}
 
-main > .create-only { max-width: 720px; margin-inline: auto; }
-main > .create-only > .grid { grid-template-columns: minmax(0, 1fr); }
+
+
+body:has(.room-dialog[open]) {overflow:hidden}
+.room-dialog {
+  width:min(460px,94vw);max-height:92dvh;padding:0;margin:auto;border:1px solid var(--line);
+  background:var(--paper);color:var(--ink);border-radius:22px;box-shadow:0 22px 80px #281a1055;
+  overscroll-behavior:contain
+}
+.room-dialog::backdrop {background:#21190f66;backdrop-filter:blur(8px)}
+.room-content {padding:clamp(16px,4vw,26px)}
+.room-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.room-heading h2 {margin:0;font:800 1.65rem var(--display);letter-spacing:-.045em}
+.room-heading button {border-radius:50%;width:40px;height:40px;padding:0;font-size:22px}
+.room-dialog form {display:grid;gap:12px;background:none;border:0;padding:0;box-shadow:none;margin:0}
+.room-dialog form :is(label,.name,details) {width:100%;max-width:none;margin:0}
+.room-dialog [role=alert] {color:var(--negative)}
+@media(prefers-reduced-motion:no-preference){
+  .room-dialog[open] {animation:room-open .42s cubic-bezier(.2,.85,.3,1.12)}
+  .room-dialog[open]::backdrop {animation:room-dim .3s ease-out}
+  @keyframes room-open {from {opacity:0;transform:translateY(30px) scale(.92)}}
+  @keyframes room-dim {from {opacity:0}}
+}
+
+/* Golden Linen */
+.royal .intro h1 span,.royal .brand span,.wordmark span {
+  background:linear-gradient(transparent 70%,var(--accent) 70% 94%,transparent 94%);
+}
+.royal .bar a[aria-current] {background:var(--soft-gold)}
+.cinema button.launch,.cinema button.primary,button.primary,button[aria-pressed=true],
+.cinema button.launch:hover:enabled,.cinema button.primary:hover:enabled,button.primary:hover:enabled {
+  background:var(--accent);color:var(--ink);border-color:#d1ae00;
+  box-shadow:0 3px 8px #19191912,inset 0 1px #ffffff66;
+}
+.royal .intro .launch,.royal .bar button.launch,.room-dialog .primary,
+main:not(.cinema) form button.primary,#players>button {border-radius:99px}
+.cinema button.launch:hover:enabled,button.primary:hover:enabled {background:#ffdf49}
+button.exit-room,button.exit-room:hover:not(:disabled) {background:var(--negative);border-color:var(--negative);color:white}
+input:not([type=checkbox]),select,.cinema input {background:var(--cream);border-color:var(--line)}
+input:focus,.cinema input:focus,select:focus {box-shadow:0 0 0 4px var(--soft-gold)}
+.purse,.admin-metrics div {background:linear-gradient(125deg,var(--soft-gold),white)}
+#rules .guide-choice:first-child {background:linear-gradient(135deg,var(--soft-gold),var(--accent));color:var(--ink)}

@@ -9,12 +9,20 @@ export type Room = {
   code: string; name: string; host: string; limit: number; capacity: number; budget: number;
   members: Record<string, Member>;
   teams: Partial<Record<Franchise, { captain: string; purse: number; squad: Purchase[] }>>;
+  squadLimit?: number;
   bidSeconds?: number;
   skipped?: string[];
   highestBidder?: string;
   pool: Player[]; index: number; version: number;
   phase: 'waiting' | 'bidding' | 'sold' | 'unsold' | 'complete';
   deadline: number | null; bid: { team: Franchise; amount: number } | null;
+}
+
+export const squadSize = { min: 1, max: 1000, default: 11 } as const
+
+export function squadFull(room: Room, team?: Franchise) {
+  return !!team && room.squadLimit !== undefined &&
+    (room.teams[team]?.squad.length ?? 0) >= room.squadLimit
 }
 
 export function isLiveAuction(room: Room) {
@@ -42,6 +50,11 @@ export function holdsHighestBid(room: Room, userId: string) {
 }
 
 function settle(room: Room, now: number) {
+  // Recheck stored bids on every settlement path, including timer expiry and exits.
+  if (room.bid && squadFull(room, room.bid.team)) {
+    room.bid = null
+    delete room.highestBidder
+  }
   if (room.bid) {
     const team = room.teams[room.bid.team]!
     team.squad.push({ ...room.pool[room.index], price: room.bid.amount })
@@ -54,7 +67,7 @@ function settle(room: Room, now: number) {
 export function settleIfUncontested(room: Room, now: number) {
   if (room.phase !== 'bidding') return
   const remaining = Object.entries(room.members).filter(([id, member]) =>
-    member.team && !member.exited && !room.skipped?.includes(id))
+    member.team && !member.exited && !squadFull(room, member.team) && !room.skipped?.includes(id))
   if (room.bid) {
     const openingRaise = nextBid(room, bidIncrements[0])
     const canChallenge = remaining.some(([, member]) =>
@@ -78,7 +91,8 @@ export function advance(room: Room, now: number) {
   if (room.deadline === null || now < room.deadline) return false
   if (room.phase === 'bidding') settle(room, now)
   else {
-    room.index++
+    const allFull = Object.values(room.members).every(m => m.exited || squadFull(room, m.team))
+    room.index = allFull ? room.pool.length : room.index + 1
     room.bid = null
     delete room.highestBidder
     delete room.skipped

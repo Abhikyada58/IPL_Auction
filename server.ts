@@ -9,7 +9,7 @@ import { installAuth } from './auth'
 import { fantasyApi } from './fantasy-api'
 import pg from 'pg'
 import { z } from 'zod'
-import { advance, biddingDeadline, bidIncrements, bidTimer, franchises, holdsHighestBid, isLiveAuction, nextBid, settleIfUncontested, type Room } from './auction'
+import { advance, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, isLiveAuction, nextBid, settleIfUncontested, type Room } from './auction'
 
 const config = z.object({
   DATABASE_URL: z.string().min(1), PORT: z.coerce.number().default(3000)
@@ -48,6 +48,7 @@ const actions = z.discriminatedUnion('type', [
     increase: z.literal(bidIncrements).optional() })
 ])
 const creation = z.object({ name: nameSchema, manager: nameSchema, limit: int(2, 10),
+  squadLimit: int(squadSize.min, squadSize.max).default(squadSize.default),
   budget: int(100, 100000),
   bidSeconds: int(bidTimer.min, bidTimer.max).default(bidTimer.default) })
 
@@ -153,7 +154,7 @@ io.on('connection', socket => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
         const candidate: Room = {
-          code, name: input.name, host: uid, limit: input.limit, capacity: 1, budget: input.budget,
+          code, name: input.name, host: uid, limit: input.limit, capacity: 1, squadLimit: input.squadLimit, budget: input.budget,
           bidSeconds: input.bidSeconds, members: { [uid]: { name: input.manager, ready: false } }, teams: {},
           pool: [], index: 0, version: 0, phase: 'waiting', deadline: null, bid: null
         }
@@ -205,6 +206,7 @@ io.on('connection', socket => {
         if (room.skipped?.includes(uid)) return false
         requireRule(room.phase === 'bidding' && room.deadline !== null && now < room.deadline, 'Bidding has closed.')
         requireRule(member.team, 'Select a franchise before skipping.')
+        requireRule(!squadFull(room, member.team), 'Your squad is full.')
         requireRule(!holdsHighestBid(room, uid), 'Your highest bid is committed.')
         room.skipped ??= []
         room.skipped.push(uid)
@@ -221,6 +223,7 @@ io.on('connection', socket => {
         requireRule(room.version === action.version, 'The bid changed. Check the current price.')
         const team = member.team && room.teams[member.team]
         requireRule(member.team && team, 'Select a franchise before bidding.')
+        requireRule(!squadFull(room, member.team), 'Your squad is full.')
         requireRule(room.bid?.team !== member.team, 'Your franchise already leads.')
         requireRule(room.bid || action.increase === undefined, 'The opening bid starts at the base price.')
         const amount = nextBid(room, action.increase)

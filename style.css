@@ -1,20 +1,20 @@
 :root {
   --display:'Sora Variable',sans-serif; --body:'Plus Jakarta Sans Variable',sans-serif;
   color-scheme:light;
-  --paper:#f8f3e6; --cream:#ebe2cc; --elevated:#ded6c1;
-  --brand:#ac3025; --accent:#cc432b; --metal:#d4af37;
-  --lavender:#ded6c1; --silver:#b7b09e; --ink:#241f18;
-  --secondary:#50493e; --success:#10b981; --error:#ef4444;
-  --positive:#006b49; --negative:#b41f34;
+  --paper:#ffffff; --cream:#f8f8f8; --elevated:#f2f2f2;
+  --brand:#191919; --accent:#ffd81f; --metal:#d4af37;
+  --lavender:#f2f2f2; --silver:#dedede; --ink:#191919;
+  --secondary:#505050; --success:#10b981; --error:#c0392b;
+  --positive:#006b49; --negative:#c0392b;
   --muted:color-mix(in srgb,var(--secondary),var(--ink) 23%);
-  --gold:#815600; --orange:var(--gold); --cyan:#00665f;
-  --mint:#ebe2cc; --deep:var(--cream); --line:#cfc6b1;
-  --glass:rgb(248 243 230 / 91%); --champagne:#fff6db;
+  --gold:#815600; --orange:var(--gold); --cyan:#242424;
+  --mint:#f8f8f8; --deep:var(--cream); --line:#dedede;
+  --glass:rgb(255 255 255 / 91%); --champagne:#fff6db;
   --shadow:0 12px 32px #31242710,inset 0 1px white;
-  --action:linear-gradient(175deg,#cc432b,var(--brand) 42%,#85221e);
-  --foil:linear-gradient(125deg,var(--paper) 5%,var(--tint,#ded6c1) 35%,var(--paper) 55%,var(--lavender) 110%);
+  --action:var(--accent); --soft-gold:#fef3c6; --neutral:#ebebeb;
+  --foil:linear-gradient(125deg,var(--paper) 5%,var(--tint,#f2f2f2) 35%,var(--paper) 55%,var(--lavender) 110%);
   font:500 16px var(--body);
-  color:var(--ink);background:var(--cream);accent-color:var(--brand);
+  color:var(--ink);background:var(--cream);accent-color:var(--accent);
 }* { box-sizing: border-box; }
 body { margin: 0; min-height: 100svh; background: radial-gradient(ellipse at top, var(--lavender) 0%, var(--cream) 60%); }
 main { max-width: 1280px; margin: auto; padding: 0 clamp(16px, 4vw, 48px) 48px; }
@@ -53,7 +53,7 @@ button {
   font-weight: 800;
   min-height: 44px;
   background: var(--paper);
-  box-shadow: 0 2px 0 #ac30251a;
+  box-shadow: 0 2px 0 #1919191a;
   overflow-wrap: anywhere;
 }
 button:hover:not(:disabled), button[aria-pressed=true] { background: var(--mint); }
@@ -94,7 +94,7 @@ article+article { margin-top: 12px; }
   .grid { grid-template-columns: minmax(0, 1fr); }
   .masthead { margin-bottom: 20px; }
 }
-.game-link { display: inline-flex; align-items: center; min-height: 44px; padding: .65rem .8rem; font-weight: 800; text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--paper); box-shadow: 0 2px 0 #ac30251a; }
+.game-link { display: inline-flex; align-items: center; min-height: 44px; padding: .65rem .8rem; font-weight: 800; text-decoration: none; color: var(--ink); border: 1px solid var(--line); background: var(--paper); box-shadow: 0 2px 0 #1919191a; }
 .game-link:hover { background: var(--mint); }
 .fantasy-rules { margin-bottom: 16px; }
 .fantasy-rules th, .fantasy-rules td { text-align: left; padding: 6px 12px 6px 0; }
@@ -238,29 +238,29 @@ details[open] .leaderboard-row::before { transform: rotate(90deg); }
 .scoreboard-squad tfoot { color: var(--gold); font-weight: 900; }
 
 :focus-visible,.cinema :focus-visible {outline:3px solid var(--brand);outline-offset:3px}
-body {background:radial-gradient(ellipse at 90% 0%,#ded6c1,transparent 38rem),linear-gradient(165deg,white,var(--cream))}
+body {background:radial-gradient(ellipse at 90% 0%,#f2f2f2,transparent 38rem),linear-gradient(165deg,white,var(--cream))}
 .masthead {background:var(--glass);padding-inline:14px;box-shadow:var(--shadow);border-radius:0 0 14px 14px}
 .wordmark,main:not(.cinema) :is(h1,h2) {font-family:var(--display);letter-spacing:-.015em;font-weight:800}
 .wordmark span,.cinema .brand span,.cinema .stats strong,.highest-bid strong,.purse strong {color:var(--brand)}
 button,.game-link {background:linear-gradient(white,var(--cream));box-shadow:0 3px 8px #3124270c;transition:transform .2s,box-shadow .2s}
-button.primary,button.primary:hover:enabled,button[aria-pressed=true] {background:var(--action);border-color:var(--brand);color:white;box-shadow:inset 0 1px #ffffff70,0 5px 14px #ac302526}
-button:enabled:hover,.game-link:hover {transform:translateY(-1px);box-shadow:0 6px 16px #ac302526}
+button.primary,button.primary:hover:enabled,button[aria-pressed=true] {background:var(--action);border-color:#d6b200;color:var(--ink);box-shadow:inset 0 1px #ffffff70,0 5px 14px #19191926}
+button:enabled:hover,.game-link:hover {transform:translateY(-1px);box-shadow:0 6px 16px #19191926}
 input,select {background:var(--cream);border-color:var(--silver)}
 input:focus,select:focus {background:white}
 form,.panel,.stage,.admin-metrics div,.room-banner,.cinema :is(.modes article,.features article,.finish,.stats) {background-color:var(--glass);box-shadow:var(--shadow)}
 .room-banner {background:linear-gradient(90deg,white 24%,#ffffff70),url(/hall.webp) right 38%/auto 240% no-repeat;border-bottom:3px solid var(--accent)}
 .stage,.lobby {border-top:4px solid var(--brand)}
 .team-badge,.manager-avatar {color:var(--ink);background:color-mix(in srgb,var(--team,var(--silver)) 28%,white);border-bottom:3px solid var(--team,var(--silver))}
-[data-role*="bat" i] {--tint:#ffd2b9}
-[data-role*="Bowl" i] {--tint:#c3daff}
-[data-role*="round" i] {--tint:#ffdf8e}
-[data-role*="keep" i] {--tint:#9fe5d8}
+[data-role*="bat" i] {--tint:#fef3c6}
+[data-role*="Bowl" i] {--tint:#ebebeb}
+[data-role*="round" i] {--tint:#ffe989}
+[data-role*="keep" i] {--tint:#fef3c6}
 .player-card,.admin-metrics div {background:var(--foil)}
 .player-card,.collect {position:relative;isolation:isolate}
 .player-card {animation:score-tick .38s ease-out;border-color:var(--silver)}
 .player-card::after,.collect::after {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 37%,#ffffffa6,transparent 63%);transform:translateX(-115%)}
 .player-card:hover::after,.collect:hover::after {transition:transform .8s;transform:translateX(115%)}
-.player-portrait {background:radial-gradient(white,var(--tint,#ded6c1));min-height:190px}
+.player-portrait {background:radial-gradient(white,var(--tint,#f2f2f2));min-height:190px}
 .countdown {display:grid;place-content:center;justify-items:center;flex:none;width:104px;aspect-ratio:1;border-radius:50%;font-size:2.2rem;box-shadow:var(--shadow)}
 .highest-bid strong {font-size:clamp(1.3rem,2.6vw,2rem)}
 .purse progress {width:100%;accent-color:var(--success)}
