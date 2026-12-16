@@ -1,4 +1,5 @@
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Route, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { PageTransition } from './page-transition'
 import { LoadingIndicator, Modal, Toast, ConfirmAction } from './confirm-action'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -635,6 +636,6 @@ function App() {
 }
 
 const paths=['/', '/login','/signup','/admin','/teams','/teams/:teamId','/teams/:teamId/auction','/teams/:teamId/scoreboard','*']
-createRoot(document.getElementById('root')!).render(<BrowserRouter><Routes>
+createRoot(document.getElementById('root')!).render(<BrowserRouter><PageTransition>
   {paths.map(path=><Route key={path} path={path} element={<App/>}/>)}
-</Routes></BrowserRouter>)
+</PageTransition></BrowserRouter>)
