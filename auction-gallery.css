@@ -1,22 +1,25 @@
+#root:has(> main > .auction-gallery) {
+  /* Measure the page width without including the browser scrollbar. */
+  container-type: inline-size;
+}
 .auction-gallery {
   container-type: inline-size;
   position: relative;
-  margin: 12px clamp(-36px, -3vw, -12px) 18px;
+  margin: 12px calc(50% - 50cqw) 18px;
   overflow: hidden;
-  border-radius: 14px;
 }
 .auction-lens {
   position: relative;
   background: transparent;
-  aspect-ratio: 2.45;
+  aspect-ratio: 2.94;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 1%;
 }
 .auction-lens img {
-  flex: 0 0 44%;
-  width: 44%;
+  flex: 0 0 36.67%;
+  width: 36.67%;
   aspect-ratio: 16/9;
   object-fit: cover;
   border: 3px solid #ffffffbd;

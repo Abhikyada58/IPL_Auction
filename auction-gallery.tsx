@@ -39,7 +39,7 @@ export function AuctionGallery() {
             void main() {
               coord = uv;
               // Project each vertical strip separately so even the top and bottom bow.
-              float t = (offset + position.x * .96) * .84;
+              float t = (offset + position.x * .96) * .70;
               float x = .26 * (exp(t) - exp(-t));
               float scale = sqrt(1. + 4. * x*x);
               edge = abs(x);
