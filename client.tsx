@@ -561,7 +561,11 @@ function App() {
       {!saved ? ready && (error?<OriginButton onClick={()=>{setError('');refreshTeams(n=>n+1)}}>Retry</OriginButton>:<LoadingIndicator>Loading teams…</LoadingIndicator>)
         : saved.length ? <div className="cv-grid">{saved.map(item=>teamCard(item))}</div>
         : <div className="panel cv-empty"><h2>No teams yet</h2><p>Create a room or join one with a six-character code.</p></div>}
-      {roomDialog && <Modal title={roomDialog==='create'?'Create Room':'Join Room'} busy={pending} close={()=>{setRoomDialog(null);setError('')}}>
+      {roomDialog && <Modal title={roomDialog==='create'?'Create Room':'Join Room'} busy={pending} close={()=>{
+        setRoomDialog(null)
+        setError('')
+        if (roomDialog === 'create') navigate('/', {replace:true})
+      }}>
         {error && <p role="alert">{error}</p>}
         {roomDialog==='create'?createForm:joinForm}
       </Modal>}
