@@ -1,84 +1,3 @@
-.points-wallet {
-  position:relative; overflow:hidden; height:238px; margin:16px 0 22px; border-radius:12px;
-  background:radial-gradient(ellipse at 58% 42%,#fff,#e7e9ed 65%,#c4c7ce);
-  box-shadow:inset 0 0 0 1px #1720330d;
-}
-.points-wallet::before {
-  content:""; position:absolute; inset:0;
-  background:linear-gradient(125deg,#fff8,transparent 24%,#8692a015 34%,transparent 50%,#fff6 80%,transparent);
-}
-.wallet-space {position:absolute;top:50%;left:50%;perspective:720px}
-.wallet-space::before {
-  content:"";position:absolute;top:81px;left:-89px;width:178px;height:24px;
-  background:radial-gradient(ellipse,#17203345,transparent 69%);filter:blur(4px);
-  
-}
-.wallet-body {
-  position:absolute;left:-85px;top:-14px;width:170px;height:96px;transform-style:preserve-3d;
-  transform:rotateX(-10deg);
-  
-}
-.wallet-face,.wallet-back,.wallet-band {
-  position:absolute;inset:0;border-radius:10px;border:1px solid #a8a9ac;
-  background:linear-gradient(115deg,#a6a9af,#f6f7f9 26%,#b7b9bd 62%,#eaecef);
-  box-shadow:inset 1px 2px 2px white,0 3px #85888c,0 6px 7px #18202c33;
-}
-.wallet-back {transform:translateZ(-15px);background:linear-gradient(#94999f,#ebedf0)}
-.wallet-face {transform-origin:bottom;transform:translateZ(18px) rotateX(-12deg);position:absolute;inset:0;border-radius:inherit;background:repeating-linear-gradient(0deg,#ffffff21 0 1px,transparent 1px 3px)}
-.wallet-face canvas {
-  position:absolute;bottom:8%;left:7%;width:23%;height:auto;aspect-ratio:1;
-  filter:drop-shadow(1px 4px 3px #32101255);
-  background:linear-gradient(135deg,transparent 46%,ivory 47% 49%,transparent 50% 51%,ivory 52% 54%,transparent 55%),
-    radial-gradient(circle at 32% 24%,#ff6455,#ba0b1c 47%,#490413 80%);
-  border-radius:50%;background-clip:content-box;box-sizing:border-box;border:1px solid transparent;
-}
-.wallet-band {inset:15px -5px auto;height:14px;transform:translateZ(37px);border-radius:4px}
-#rules .rule-columns {grid-template-columns:minmax(0,1fr);max-width:760px;margin:auto}
-#rules .rule-columns article {animation:guide-reveal .32s ease-out}
-.points-wallet {max-width:760px;margin:20px auto;height:264px}
-.wallet-space {top:58%}
-.wallet-face,.wallet-band,.wallet-back {pointer-events:none}
-.royal .wallet-body button.guide-choice {
-  position:absolute;top:0;left:9px;width:152px;height:94px;
-  display:flex;align-items:flex-start;justify-content:center;
-  padding:19px 3px;border:1px solid #ffffffcc;border-radius:12px;
-  background:linear-gradient(135deg,#f2f2f2,#dedede);color:#191919;
-  box-shadow:inset 0 2px #fff6,0 5px 14px #14233632;
-  font:800 14px/1.3 var(--display);text-transform:uppercase;
-  --spread:translate3d(-79px,-74px,3px) rotate(-7deg);
-  transform:var(--spread);transition:transform .32s,box-shadow .32s;
-}
-.royal .wallet-body button[data-choice=rules]{
-  --spread:translate3d(79px,-74px,4px) rotate(7deg);
-  background:linear-gradient(135deg,var(--brand),#303030);color:white;
-}
-.royal .wallet-body button.guide-choice:is(:hover,:focus-visible,[aria-pressed=true]){
-  transform:translateY(-14px) var(--spread);
-  box-shadow:0 0 0 3px white,0 0 0 5px #c99a30,0 10px 18px #25365342;
-}
-@media(prefers-reduced-motion:no-preference){
- .royal .points-wallet .wallet-body button.guide-choice{
-   transition:transform .56s cubic-bezier(.23,.85,.23,1.12),opacity .22s ease-out,box-shadow .22s;
- }
- .royal .points-wallet[data-open=false]:not(:hover):not(:has(:focus-visible)) .wallet-body button.guide-choice{
-   transform:translate3d(0,0,0) scale(.79);
-   opacity:0;pointer-events:none;
-   transition:transform .48s cubic-bezier(.45,0,.32,1),opacity .16s .28s;
- }
- .royal .points-wallet .wallet-body button[data-choice=rules]{transition-delay:.065s,0s,0s}
- .wallet-space{transition:top .48s ease}
- .points-wallet[data-open=false]:not(:hover):not(:has(:focus-visible)) .wallet-space{top:37%}
-}
-@keyframes guide-reveal{from{opacity:0;translate:0 8px}}
-@media(max-width:420px){.wallet-space{transform:scale(.8)}.points-wallet{height:220px}}
-@media(max-width:340px){.wallet-space{transform:scale(.72)}}
-@media(prefers-reduced-motion:reduce){
- .cinema .wallet-body{display:flex;gap:8px;position:static;width:auto;height:auto}
- .cinema .wallet-space{position:static}
- .cinema .wallet-body>div{display:none}
- .royal .wallet-body button.guide-choice{position:static;width:50%;height:auto;align-items:center}
- .points-wallet{height:auto;padding:12px}
-}
 html:has(#guide-detail){overflow:hidden}
 .cinema #guide-detail{
   --card-color:#dedede;--card-ink:#191919;
@@ -123,4 +42,44 @@ html:has(#guide-detail){overflow:hidden}
   #guide-detail[data-guide=rules] li {font-size:13px;line-height:1.3;padding:7px 0 0 26px}
   #guide-detail[data-guide=rules] li::before {font-size:15px}
   #guide-detail[data-guide=rules] strong {margin-bottom:2px}
+}
+@keyframes guide-reveal{from{opacity:0;translate:0 8px}}
+#rules .points-wallet {
+ display:grid;place-items:center;overflow:clip;isolation:isolate;border-radius:20px;
+ background:radial-gradient(ellipse at 48% 54%,#fffdf2,#fff9df 55%,#fef3c6);
+ padding:clamp(36px,5vw,64px) 0;perspective:1100px
+}
+.wallet-space {width:min(37%,212px);aspect-ratio:.75;perspective:1100px}
+.wallet-body {position:relative;height:100%;transform-style:preserve-3d;transition:transform .65s .35s ease}
+.wallet-back,.album-cover {position:absolute;inset:0;border-radius:5px 12px 12px 5px}
+.wallet-back {background:linear-gradient(100deg,#b58b26,#fff9dc 13%,#fff 96%,#efd687);box-shadow:3px -3px #fff8de,6px -6px #c69b29,0 16px 25px #79500040}
+#rules button.album-cover {
+ width:100%;height:100%;padding:0;display:grid;place-items:center;align-content:space-evenly;
+ background:linear-gradient(115deg,#fff6b7b0,transparent 40%,#f3ac0b66),#ffd81f;
+ color:#191919;border:1px solid #b48a12;box-shadow:inset 0 0 18px #fff7aeaa,inset 6px 0 3px #cb950b;
+ transform-origin:left;transform:translateZ(4px);transition:transform .74s .32s ease-in-out;
+}
+.album-cover>* {backface-visibility:hidden;pointer-events:none}
+.album-cover strong {font:800 clamp(17px,4vw,31px)/1.05 var(--display);letter-spacing:-.05em}
+.album-cover span {font-size:9px;letter-spacing:.2em}
+.album-cover img {width:34%;height:auto;mix-blend-mode:multiply}
+#rules .wallet-body button.guide-choice {
+ position:absolute;inset:6% 5%;width:90%;height:88%;padding:4%;border:0;border-radius:3px;
+ display:grid;grid-template-rows:1fr auto;gap:6%;background:#fff;color:#151d22;
+ font-size:clamp(10px,2.6vw,16px);box-shadow:0 7px 17px #0005;
+ transform:translateZ(1px) scale(.92);visibility:hidden;
+ transition:transform .52s cubic-bezier(.22,.72,.25,1),visibility 0s .52s;
+}
+.guide-choice img {width:100%;height:100%;min-height:0;object-fit:cover;background:#e6eeef}
+.points-wallet[data-open=true] .wallet-body {transform:translateX(50%);transition-delay:0s}
+#rules .points-wallet[data-open=true] .album-cover {transform:translateZ(4px) rotateY(-178deg);transition-delay:0s}
+#rules .points-wallet[data-open=true] .guide-choice {
+ visibility:visible;transform:translate3d(-119%,0,20px) rotate(-8deg);transition-delay:.48s,.32s
+}
+#rules .points-wallet[data-open=true] [data-choice=rules] {
+ transform:translate3d(8%,0,22px) rotate(7deg);transition-delay:.37s,.32s
+}
+#rules .points-wallet[data-open=true] .guide-choice:is(:hover,:focus-visible) {translate:0 -7px;outline:3px solid #ffd81f}
+@media(prefers-reduced-motion:reduce){
+ #rules .points-wallet * {transition:none!important;animation:none!important}
 }

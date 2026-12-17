@@ -43,7 +43,7 @@ async function authRequest(mode: string, body?: object): Promise<{ user: User | 
 
 function App() {
   const navigate = useNavigate()
-  const { pathname: rawPath, search } = useLocation()
+  const { pathname: rawPath, search, state } = useLocation()
   const pathname = rawPath.replace(/\/+$/, '') || '/'
   const { teamId } = useParams()
   const routeCode = teamId?.toUpperCase() ?? ''
@@ -322,7 +322,10 @@ function App() {
       const { user } = await authRequest(registering ? 'register' : 'login', { email, password })
       setPassword('')
       setSession(user)
-      navigate('/teams'+search,{replace:true})
+      if (!invite && (state?.choice === 'create' || state?.choice === 'join')) {
+        setRoomDialog(state.choice)
+        navigate('/', {replace:true, state:{choice:state.choice}})
+      } else navigate('/teams'+search,{replace:true})
     })
   }
 
@@ -360,7 +363,7 @@ function App() {
   }
 
 
-  const [roomDialog, setRoomDialog] = useState<'create'|'join'|null>(null)
+  const [roomDialog, setRoomDialog] = useState<'create'|'join'|null>(()=>pathname==='/' && (state?.choice==='join'||state?.choice==='create') ? state.choice : null)
   function enterRoom(snapshot: RoomSnapshot) {
     open(snapshot)
     setRoomDialog(null)
@@ -424,8 +427,8 @@ function App() {
 
   useEffect(()=>{
     if(dashboard && !activeRoom.current) setCreatedCode('')
-    if(!dashboard) setRoomDialog(null)
-    else if(invite && session && ready){
+    if(!dashboard && pathname!=="/") setRoomDialog(null)
+    else if(dashboard && invite && session && ready){
       const existing=saved?.find(item=>item.code===invite)
       if(!saved)return
       if(existing)navigate('/teams/'+invite+(existing.phase==='complete'?'/scoreboard':'/auction'),{replace:true})
@@ -436,7 +439,7 @@ function App() {
         navigate('/teams',{replace:true})
       }
     }
-  },[dashboard,invite,session?.id,ready,saved])
+  },[dashboard,pathname,invite,session?.id,ready,saved])
 
   function logout(){
     void run(async()=>{
@@ -505,14 +508,27 @@ function App() {
     </article>
   }
 
+  const roomModal = roomDialog && <Modal title={roomDialog==='create'?'Create Room':'Join Room'} busy={pending} close={()=>{
+        setRoomDialog(null)
+        setError('')
+        if (dashboard || state?.choice) navigate('/', {replace:true})
+      }}>
+        {error && <p role="alert">{error}</p>}
+        {roomDialog==='create'?createForm:joinForm}
+      </Modal>
   if(loading)return <LoadingIndicator>Restoring session…</LoadingIndicator>
   if(!session || (pathname==='/' && !invite)){
     if(!['/','/login','/signup'].includes(pathname) || (pathname==='/' && invite))
       return <Navigate to={'/login'+search} replace/>
-    return <Landing profile={session ? name || 'Manager' : undefined} invite={pathname!=='/'} onStart={mode=>{
+    return <><Landing profile={session ? name || 'Manager' : undefined} invite={pathname!=='/'} onStart={mode=>{
       setError('')
+      if(mode==='create-only' || mode==='join'){
+        const choice=mode==='join'?'join':'create'
+        if(session) setRoomDialog(choice)
+        else navigate('/login',{state:{choice}})
+        return
+      }
       if(session){
-        if(mode==='create-only' || mode==='join') setRoomDialog(mode==='join'?'join':'create')
         navigate('/teams')
         return
       }
@@ -525,12 +541,12 @@ function App() {
         <label>Password<input type="password" autoComplete={registering ? 'new-password' : 'current-password'}
           required minLength={8} maxLength={128} value={password} onChange={e => setPassword(e.target.value)}/></label>
         <OriginButton className="primary" disabled={pending}>{registering ? 'Register' : 'Sign in'}</OriginButton>
-        <Link to={(registering ? "/login" : "/signup")+search} onClick={()=>setError("")}>
+        <Link state={state} to={(registering ? "/login" : "/signup")+search} onClick={()=>setError("")}>
           {registering ? 'Already registered? Sign in' : 'Create an account'}
         </Link>
       </form>
 
-    </Landing>
+    </Landing>{session && roomModal}</>
   }
   if(['/', '/login','/signup'].includes(pathname))return <Navigate to={'/teams'+search} replace/>
   const current=room && room.code===routeCode
@@ -561,14 +577,7 @@ function App() {
       {!saved ? ready && (error?<OriginButton onClick={()=>{setError('');refreshTeams(n=>n+1)}}>Retry</OriginButton>:<LoadingIndicator>Loading teams…</LoadingIndicator>)
         : saved.length ? <div className="cv-grid">{saved.map(item=>teamCard(item))}</div>
         : <div className="panel cv-empty"><h2>No teams yet</h2><p>Create a room or join one with a six-character code.</p></div>}
-      {roomDialog && <Modal title={roomDialog==='create'?'Create Room':'Join Room'} busy={pending} close={()=>{
-        setRoomDialog(null)
-        setError('')
-        if (roomDialog === 'create') navigate('/', {replace:true})
-      }}>
-        {error && <p role="alert">{error}</p>}
-        {roomDialog==='create'?createForm:joinForm}
-      </Modal>}
+      {roomModal}
     </section>
     : !validCode ? <p role="alert">Invalid room link. <Link to="/teams">Return to My Teams</Link></p>
     : !room || !current ? <LoadingIndicator>Restoring room…</LoadingIndicator>
