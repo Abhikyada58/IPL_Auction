@@ -60,9 +60,9 @@ html:has(#guide-detail){overflow:hidden}
  transform-origin:left;transform:translateZ(4px);transition:transform .74s .32s ease-in-out;
 }
 .album-cover>* {backface-visibility:hidden;pointer-events:none}
+.album-cover img {width:34%;height:auto;mix-blend-mode:multiply}
 .album-cover strong {font:800 clamp(17px,4vw,31px)/1.05 var(--display);letter-spacing:-.05em}
 .album-cover span {font-size:9px;letter-spacing:.2em}
-.album-cover img {width:34%;height:auto;mix-blend-mode:multiply}
 #rules .wallet-body button.guide-choice {
  position:absolute;inset:6% 5%;width:90%;height:88%;padding:4%;border:0;border-radius:3px;
  display:grid;grid-template-rows:1fr auto;gap:6%;background:#fff;color:#151d22;
@@ -83,3 +83,4 @@ html:has(#guide-detail){overflow:hidden}
 @media(prefers-reduced-motion:reduce){
  #rules .points-wallet * {transition:none!important;animation:none!important}
 }
+.guide-choice[data-choice="points"] img {object-position:10% center}

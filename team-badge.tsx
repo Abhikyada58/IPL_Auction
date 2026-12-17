@@ -6,7 +6,7 @@ export const teamColors: Record<Franchise, string> = {
   RR: '#f472b6', SRH: '#fb923c', DC: '#818cf8', PBKS: '#fb7185', LSG: '#22d3ee'
 }
 
-export function TeamBadge({ team }: { team: Franchise }) {
-  return <span className="team-badge" style={{ '--team': teamColors[team] } as CSSProperties}>{team}</span>
+export function TeamBadge({ team, name }: { team: Franchise; name?: string }) {
+  return <span className="team-badge" style={{ '--team': teamColors[team] } as CSSProperties}>{name || team}</span>
 }
 

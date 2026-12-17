@@ -209,3 +209,11 @@ input:focus,.cinema input:focus,select:focus {box-shadow:0 0 0 4px var(--soft-go
 #rules .guide-choice:first-child {background:linear-gradient(135deg,var(--soft-gold),var(--accent));color:var(--ink)}
 .teams-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .teams-heading .game-link {background:var(--accent);color:var(--ink);border-radius:99px;white-space:nowrap}
+
+main .auction-room-header {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:12px 20px;margin:0 0 16px;padding:14px 18px;border-radius:16px;
+}
+main:not(.cinema) .auction-room-header h1 {margin:0;font-size:clamp(1.35rem,3vw,2rem)}
+.auction-room-header p {margin:4px 0 0;font-size:.9rem}
+.auction-room-header .controls {margin:0;flex-wrap:wrap}

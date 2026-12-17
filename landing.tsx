@@ -35,7 +35,7 @@ function Counter({value}:{value:number}){
  },[value])
  return <strong>{n}</strong>
 }
-export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)=>void,profile?:string,children:ReactNode,invite:boolean}){
+export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode:string)=>void,profile?:string,children:ReactNode,invite:boolean,pending?:boolean}){
  const [data,set]=useState<Feed|null>()
  const [all,expand]=useState(false)
  const [teamFilter,setTeamFilter]=useState('')
@@ -79,7 +79,7 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
  const logo=<img className="cv-anniversary" src="/ipl-20.svg" alt="20 with a cricket batter"/>
  return <main className="cinema royal"><div className="showcase">
  <div className="bar">{logo}<nav className={menu?'opened':''}>{nav}</nav>
- {profile?<OriginButton onClick={()=>go('dashboard')}>My Teams</OriginButton>:<><OriginButton className="plain" onClick={()=>go('login')}>Login</OriginButton><OriginButton className="launch" onClick={()=>go('register')}>Sign up →</OriginButton></>}
+ {profile?<><OriginButton onClick={()=>go('dashboard')}>My Teams</OriginButton><OriginButton className="plain" disabled={pending} onClick={()=>go('logout')}>Logout</OriginButton></>:<><OriginButton className="plain" onClick={()=>go('login')}>Login</OriginButton><OriginButton className="launch" onClick={()=>go('register')}>Sign up →</OriginButton></>}
  <ThemeToggle/>
  <OriginButton className="hamb" aria-label="Navigation" aria-expanded={menu} onClick={()=>toggle(!menu)}>☰</OriginButton></div>
  <div id="home" onPointerMove={e=>{

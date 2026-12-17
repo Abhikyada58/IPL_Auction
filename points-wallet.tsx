@@ -76,12 +76,13 @@ export function PointsWallet({selected,choose,children}:{
           <img src="/guide-logo.png" width="71" height="71" alt=""/>
           <strong>Auction<br/>Guide</strong>
           <span>CRICVERSE</span>
+
         </button>
         {(['points','rules'] as const).map(key=>
           <button key={key} type="button" className="guide-choice" data-choice={key}
             aria-haspopup="dialog" aria-expanded={selected===key} aria-controls="guide-detail"
             onClick={event=>{origin.current=event.currentTarget;choose(key)}}>
-            <img src={key==='points'?'/cup.webp':'/hall.webp'} alt=""/>
+            <img src={key==='points'?'/guide-points.png':'/guide-rules.png'} alt=""/>
             {key==='points'?'Fantasy Points':'Auction Rules'}
           </button>)}
       </div>

@@ -20,7 +20,7 @@ import { Landing } from './landing'
 import './royal.css'
 import './teams.css'
 import './theme.css'
-import { RoomCreated, inviteUrl } from './room-invite'
+import { inviteUrl } from './room-invite'
 
 const roomCodePattern = /^[A-Z0-9]{6}$/
 const invalidCodeMessage = 'Invalid room code. Enter six letters or digits.'
@@ -58,7 +58,6 @@ function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState(localStorage.getItem('cricverse-name') ?? '')
-  const [createdCode, setCreatedCode] = useState('')
   const [code, setCode] = useState(invite)
   const [room, setRoom] = useState<Room>()
   const [saved, setSaved] = useState<Room[]>()
@@ -325,7 +324,7 @@ function App() {
       if (!invite && (state?.choice === 'create' || state?.choice === 'join')) {
         setRoomDialog(state.choice)
         navigate('/', {replace:true, state:{choice:state.choice}})
-      } else navigate('/teams'+search,{replace:true})
+      } else navigate(invite ? '/teams'+search : '/', {replace:true})
     })
   }
 
@@ -344,10 +343,10 @@ function App() {
   const bidBlock = !ready ? 'Reconnecting to the auction.' :
     !seconds ? 'Bidding has closed for this lot.' :
     !member ? 'Watching live. Only registered teams can bid.' :
-    !myTeam ? 'Choose a franchise before bidding.' :
+    !myTeam ? 'Join a team before bidding.' :
     full ? 'Your squad is full.' :
     hasSkipped ? 'You skipped this player.' :
-    room?.bid && room.bid.team === member?.team ? 'Your franchise already leads.' :
+    room?.bid && room.bid.team === member?.team ? 'Your team already leads.' :
     room && nextBid(room, bidIncrements[0]) > myTeam.purse ? 'Your remaining purse is too low for the next bid.' : ''
 
   function placeBid(increase?: BidIncrement) {
@@ -375,18 +374,18 @@ function App() {
           const data = new FormData(e.currentTarget)
           void run(async () => {
             const snapshot = await send<RoomSnapshot>('create', {
-              manager: name, name: data.get('roomName'), limit: Number(data.get('limit')),
+              manager: name, teamName: String(data.get('teamName') ?? '').trim() || undefined, name: data.get('roomName'), limit: Number(data.get('limit')),
               squadLimit: Number(data.get('squadLimit')), budget: Number(data.get('budget')),
               bidSeconds: Number(data.get('bidSeconds'))
             })
             enterRoom(snapshot)
-            setCreatedCode(snapshot.code)
           })
         }}>
           {managerField}
+          <label>Team name<input name="teamName" type="text" placeholder="Enter your team name" minLength={2} maxLength={32}/></label>
           <Rules rules={rules}/>
           <label>Room name<input name="roomName" minLength={2} maxLength={32} required/></label>
-          <label>Franchises<input name="limit" type="number" min={2} max={10} defaultValue={2} required/></label>
+          <label>Teams<input name="limit" type="number" min={2} max={10} defaultValue={2} required/></label>
           <label>Players per team<input name="squadLimit" type="number" min={squadSize.min} max={squadSize.max} defaultValue={squadSize.default} required/></label>
           <label>Starting purse in lakh<input name="budget" type="number" min={100} max={100000} defaultValue={12000} required/></label>
           <label>Bidding time per player (seconds)<input name="bidSeconds" type="number"
@@ -396,9 +395,11 @@ function App() {
   const joinForm = <form onSubmit={e => {
           e.preventDefault()
           if (!roomCodePattern.test(code)) return setError(invalidCodeMessage)
-          void run(async () => enterRoom(await send<RoomSnapshot>('action', { type: 'join', code, name })))
+          const teamName = String(new FormData(e.currentTarget).get('teamName') ?? '').trim() || undefined
+          void run(async () => enterRoom(await send<RoomSnapshot>('action', { type: 'join', code, name, teamName })))
         }}>
           {managerField}
+          <label>Team name<input name="teamName" type="text" placeholder="Enter your team name" minLength={2} maxLength={32}/></label>
           <label>Six-character room code<input id="join-code" maxLength={6} minLength={6} required value={code} onChange={e => {setError('');setCode(e.target.value.toUpperCase())}}/></label>
           <OriginButton className="primary" disabled={pending || !ready || name.trim().length < 2}>Join room</OriginButton>
         </form>
@@ -426,7 +427,6 @@ function App() {
   },[dashboard,session?.id,ready,revision])
 
   useEffect(()=>{
-    if(dashboard && !activeRoom.current) setCreatedCode('')
     if(!dashboard && pathname!=="/") setRoomDialog(null)
     else if(dashboard && invite && session && ready){
       const existing=saved?.find(item=>item.code===invite)
@@ -490,12 +490,12 @@ function App() {
     const path='/teams/'+item.code
     return <article key={item.code} className="cv-card">
       <div className="cv-row"><span className="cv-status" data-live={!exited && isLiveAuction(item)}>{status}</span><small>Room {item.code}</small></div>
-      <div className="cv-title">{team && <TeamBadge team={team}/>}<h2>{detail?item.name:<Link to={path}>{item.name}</Link>}</h2></div>
+      <div className="cv-title">{team ? <TeamBadge team={team} name={manager?.teamName}/> : manager?.teamName}<h2>{detail?item.name:<Link to={path}>{item.name}</Link>}</h2></div>
       {squad ? <>
         <div className="cv-stats"><div>Remaining purse<strong>{money(squad.purse)}</strong></div>
         <div>Players<strong>{squad.squad.length}{item.squadLimit && ' / '+item.squadLimit}</strong></div></div>
         {squad.squad.length>0 && <ul>{squad.squad.map(p=><li key={p.id}><span>{p.name}</span><b>{money(p.price)}</b></li>)}</ul>}
-      </> : <p>{manager?'Select a franchise in the lobby.':'Spectator access'}</p>}
+      </> : <p>{manager?'Ready up in the lobby.':'Spectator access'}</p>}
       {detail && <p>{Object.keys(item.members).length} managers · {item.bidSeconds ?? bidTimer.default}s per player</p>}
       <footer>
         {exited?<span>Results available after the auction</span>:<OriginButton as="link" className="cv-action" to={path+(complete?'/scoreboard':'/auction')}>
@@ -520,8 +520,12 @@ function App() {
   if(!session || (pathname==='/' && !invite)){
     if(!['/','/login','/signup'].includes(pathname) || (pathname==='/' && invite))
       return <Navigate to={'/login'+search} replace/>
-    return <><Landing profile={session ? name || 'Manager' : undefined} invite={pathname!=='/'} onStart={mode=>{
+    return <><Landing profile={session ? name || 'Manager' : undefined} invite={pathname!=='/'} pending={pending} onStart={mode=>{
       setError('')
+      if(mode==='logout'){
+        logout()
+        return
+      }
       if(mode==='create-only' || mode==='join'){
         const choice=mode==='join'?'join':'create'
         if(session) setRoomDialog(choice)
@@ -548,35 +552,33 @@ function App() {
 
     </Landing>{session && roomModal}</>
   }
-  if(['/', '/login','/signup'].includes(pathname))return <Navigate to={'/teams'+search} replace/>
+  if(['/', '/login','/signup'].includes(pathname))return <Navigate to={invite ? '/teams'+search : '/'} replace/>
   const current=room && room.code===routeCode
   const scoreboard=pathname.endsWith('/scoreboard')
   const auctionPage=pathname.endsWith('/auction')
   if(current && auctionPage && room.phase==='complete' && member)
     return <Navigate to={'/teams/'+routeCode+'/scoreboard'} replace/>
   return <main>
-    <header className="masthead cv-header">
+    {!auctionPage && <header className="masthead cv-header">
       <Link className="wordmark" to="/"><img className="cv-anniversary" src="/ipl-20.svg" alt="20 with a cricket batter"/></Link>
-      <nav><OriginButton as="link" to="/">Home</OriginButton><OriginButton as="link" to="/teams" aria-current={dashboard?'page':undefined}>My Teams</OriginButton>
+      <nav><OriginButton as="link" to="/">Home</OriginButton>
+        {dashboard ? <OriginButton disabled={pending} onClick={logout}>Logout</OriginButton>
+          : <OriginButton as="link" to="/teams">My Teams</OriginButton>}
         {session.admin && <OriginButton as="link" to="/admin" aria-current={adminPage?'page':undefined}>Admin Panel</OriginButton>}
-        <OriginButton disabled={pending} onClick={logout}>Logout</OriginButton>
+        {!dashboard && <OriginButton disabled={pending} onClick={logout}>Logout</OriginButton>}
         <ThemeToggle/>
       </nav>
-    </header>
-    {createdCode && routeCode === createdCode && <RoomCreated code={createdCode} close={()=>setCreatedCode('')}/>}
+    </header>}
     {deleteError && <Toast error message={deleteError} dismiss={()=>setDeleteError('')}/> }
     {!deleteError && notice && <Toast message={notice} dismiss={()=>setNotice('')}/>}
     {error && !roomDialog && <p className="message" role="alert">{error}</p>}
     {adminPage ? session.admin?<AdminPanel/>:<p role="alert">Administrator access required.</p>
     : dashboard ? <section>
-      <div className="cv-heading"><h1>My Teams</h1><div className="controls">
-        <OriginButton disabled={!ready} onClick={()=>{setError('');setRoomDialog('join')}}>Join Room</OriginButton>
-        <OriginButton className="primary" disabled={!ready} onClick={()=>{setError('');setRoomDialog('create')}}>Create Room</OriginButton>
-      </div></div>
+      <div className="cv-heading"><h1>My Teams</h1></div>
       {!ready && <LoadingIndicator>Connecting to the auction server…</LoadingIndicator>}
       {!saved ? ready && (error?<OriginButton onClick={()=>{setError('');refreshTeams(n=>n+1)}}>Retry</OriginButton>:<LoadingIndicator>Loading teams…</LoadingIndicator>)
         : saved.length ? <div className="cv-grid">{saved.map(item=>teamCard(item))}</div>
-        : <div className="panel cv-empty"><h2>No teams yet</h2><p>Create a room or join one with a six-character code.</p></div>}
+        : <div className="panel cv-empty"><h2>No teams yet</h2><p>Go to Home to create or join a room.</p></div>}
       {roomModal}
     </section>
     : !validCode ? <p role="alert">Invalid room link. <Link to="/teams">Return to My Teams</Link></p>
@@ -586,8 +588,7 @@ function App() {
       {member ? <RoomStandings key={room.code} code={room.code} complete={room.phase==='complete'} revision={fantasyRevision+squadRevision} myTeam={member.team}/> : <p>Scoreboards are for room members.</p>}
     </section>
     : <>
-      {room.phase === 'waiting' && <AuctionGallery />}
-      <div className="roomline">
+      <header className="masthead roomline auction-room-header">
         <div><h1>{room.name}</h1><p>{ready ? 'Connected' : 'Reconnecting…'} · Room {room.code}</p></div>
         <div className="controls">
         <OriginButton onClick={() => void run(async () => {
@@ -599,19 +600,19 @@ function App() {
         <ConfirmAction label="Exit Room" disabled={pending || !ready} onConfirm={() => exitRoom(room)}
           message={isLiveAuction(room) ? 'Leave the live auction? Your saved results will be available after it finishes.' : undefined}/>
         </div>
-      </div>
+      </header>
+      {room.phase === 'waiting' && <AuctionGallery />}
       <Rules rules={rules}/>
       {room.phase === 'waiting' ? <section className="panel lobby">
         <ul className="roster">{Object.entries(room.members).map(([id, m]) => <li key={id}>
-          {m.team ? <TeamBadge team={m.team}/> : <span className="manager-avatar" aria-hidden="true">{m.name.charAt(0).toUpperCase()}</span>}
-          <div><strong>{m.name}</strong><small>{m.team ?? 'Selecting franchise'}{room.host === id ? ' · Host' :
+          <span className="manager-avatar" aria-hidden="true">{(m.teamName || m.team || m.name).charAt(0).toUpperCase()}</span>
+          <div><strong>{m.teamName || m.team || m.name}</strong><small>{m.name}{room.host === id ? ' · Host' :
             m.team && room.teams[m.team]?.captain === id ? ' · Captain' : ''}</small></div>
           <span className="ready-state" data-ready={m.ready}>{m.ready ? 'Ready' : 'Not ready'}</span>
         </li>)}</ul>
         <div className="controls">
-          <FranchisePicker room={room} userId={uid} disabled={pending || !ready}
-            onSelect={team => action('team', { team })}/>
-          <OriginButton disabled={!member?.team || pending || !ready} onClick={() => action('ready', { ready: !member?.ready })}>{member?.ready ? 'Undo ready' : 'Ready up'}</OriginButton>
+
+          <OriginButton disabled={!member || pending || !ready} onClick={() => action('ready', { ready: !member?.ready })}>{member?.ready ? 'Undo ready' : 'Ready up'}</OriginButton>
           {room.host === uid && <OriginButton className="primary" disabled={pending || !ready ||
             Object.keys(room.teams).length !== room.limit || Object.values(room.members).some(m => !m.ready || !m.team)} onClick={() => action('start')}>Start Auction</OriginButton>}
         </div>
@@ -626,7 +627,7 @@ function App() {
                   <span key={seconds}>{String(seconds).padStart(2, '0')}</span><small> seconds</small>
                 </div>
                 <div className="highest-bid" key={room.bid?.amount ?? 'open'}>
-                  {room.bid ? <><span>Highest bid</span><strong>{money(room.bid.amount)}</strong><TeamBadge team={room.bid.team}/></>
+                  {room.bid ? <><span>Highest bid</span><strong>{money(room.bid.amount)}</strong><TeamBadge team={room.bid.team} name={room.members[room.teams[room.bid.team]!.captain]?.teamName}/></>
                     : <span>Opening bid available</span>}
                 </div>
               </div>
@@ -650,16 +651,16 @@ function App() {
               {bidBlock && <p className="bid-status" role="status">{bidBlock}</p>}
             </> : <div className={'result ' + room.phase} role="status">
               <strong>{room.phase.toUpperCase()}</strong>
-              {room.bid && <span><TeamBadge team={room.bid.team}/> {money(room.bid.amount)}</span>}
+              {room.bid && <span><TeamBadge team={room.bid.team} name={room.members[room.teams[room.bid.team]!.captain]?.teamName}/> {money(room.bid.amount)}</span>}
             </div>}
         </section>
-        <section className="panel"><h2>Franchise Squads</h2>
+        <section className="panel"><h2>Team Squads</h2>
           <details><summary>Bid history</summary>
-            <ol>{room.bidHistory?.map((entry, i) => <li key={i}>{room.pool[entry.lot]?.name} / {entry.team} / {money(entry.amount)}</li>)}</ol>
+            <ol>{room.bidHistory?.map((entry, i) => <li key={i}>{room.pool[entry.lot]?.name} / {room.members[room.teams[entry.team]!.captain]?.teamName || entry.team} / {money(entry.amount)}</li>)}</ol>
           </details>
           {myTeam && <div className="purse"><span>Your remaining purse</span><strong>{money(myTeam.purse)}</strong><progress aria-label="Remaining purse" value={myTeam.purse} max={room.budget}/></div>}
           {Object.entries(room.teams).map(([team, squad]) => <details key={team} open={team === member?.team || undefined}>
-            <summary>{team} · {money(squad.purse)} left · {squad.squad.length}{room.squadLimit && <>/{room.squadLimit}</>} players</summary>
+            <summary>{room.members[squad.captain]?.teamName || team} · {money(squad.purse)} left · {squad.squad.length}{room.squadLimit && <>/{room.squadLimit}</>} players</summary>
             <ul>{squad.squad.map(p => <li key={p.id}>{p.name} · {p.role} · {money(p.price)}</li>)}</ul>
           </details>)}
         </section>

@@ -52,11 +52,11 @@ export function RoomStandings({ code, revision, myTeam, complete = false }: {
     <h2>Room Leaderboard</h2>
     <p>Points from all purchased players in published matches.</p>
     {error && <p role="alert">{error}</p>}
-    {rows.length === 0 && !error && <p>Rankings appear when franchises join.</p>}
+    {rows.length === 0 && !error && <p>Rankings appear when teams join.</p>}
     {rows.map(row => <details key={row.team} open={row.team === myTeam || undefined}>
       <summary className="leaderboard-row">
         <span className="leaderboard-rank">{row.rank === 1 && row.total > 0 && <span aria-label="First place trophy">🏆 </span>}#{row.rank}</span>
-        <TeamBadge team={row.team}/>
+        <TeamBadge team={row.team} name={row.teamName}/>
         {row.team === myTeam && <small>Your franchise</small>}
         <span className="rank-movement" data-direction={Math.sign(row.movement ?? 0)}
           aria-label={row.movement ? `Rank ${row.movement > 0 ? 'up' : 'down'} ${Math.abs(row.movement)} after the latest match` : 'Rank unchanged'}>
@@ -101,12 +101,12 @@ function FinalScores({ rows, myTeam }: { rows: Standing[]; myTeam?: string }) {
     {hasResults ? <div className="scoreboard-winner">
       <img src="/cup.webp" alt=""/>
       <div><strong>{leaders.length === 1 ? 'Auction winner' : 'Joint auction winners'}</strong>
-        <div className="controls">{leaders.map(row => <TeamBadge key={row.team} team={row.team}/>)}</div></div>
+        <div className="controls">{leaders.map(row => <TeamBadge key={row.team} team={row.team} name={row.teamName}/>)}</div></div>
       <ScoreCounter total={leaders[0].total}/>
     </div> : <p className="panel">No published match scores for these squads yet. The winner will appear when points are available.</p>}
     {hasResults && <div className="medals">{rows.filter(row => row.rank <= 3).map(row =>
       <article key={row.team} data-rank={row.rank}>
-        <b>#{row.rank}</b><TeamBadge team={row.team}/><ScoreCounter total={row.total}/>
+        <b>#{row.rank}</b><TeamBadge team={row.team} name={row.teamName}/><ScoreCounter total={row.total}/>
       </article>)}</div>}
     <div className="panel scoreboard-table">
       <table>
@@ -115,7 +115,7 @@ function FinalScores({ rows, myTeam }: { rows: Standing[]; myTeam?: string }) {
         <tbody>{rows.map(row => {
           const difference = (Math.round(row.total * 100) - Math.round((mine?.total ?? 0) * 100)) / 100
           return <tr key={row.team} data-winner={hasResults && row.rank === 1} data-own={row.team === myTeam}>
-            <td>#{row.rank}</td><th scope="row"><TeamBadge team={row.team}/>{row.team === myTeam && <small> Your team</small>}</th>
+            <td>#{row.rank}</td><th scope="row"><TeamBadge team={row.team} name={row.teamName}/>{row.team === myTeam && <small> Your team</small>}</th>
             <td><strong>{points.format(row.total)}</strong> pts</td>
             {mine && <td data-direction={Math.sign(difference)}>{row.team === myTeam ? '—' : signedPoints(difference) + ' pts'}</td>}
           </tr>
@@ -124,7 +124,7 @@ function FinalScores({ rows, myTeam }: { rows: Standing[]; myTeam?: string }) {
     </div>
     <div className="scoreboard-squads">
       {rows.map(row => <article key={row.team} className="panel scoreboard-squad" data-winner={hasResults && row.rank === 1}>
-        <h3><TeamBadge team={row.team}/> Player Scores <small>#{row.rank}</small></h3>
+        <h3><TeamBadge team={row.team} name={row.teamName}/> Player Scores <small>#{row.rank}</small></h3>
         {row.players.length ? <table aria-label={row.team + ' player scores'}>
           <thead><tr><th scope="col">Player</th><th scope="col">Points</th></tr></thead>
           <tbody>{[...row.players].sort((a,b) => b.points - a.points || a.name.localeCompare(b.name)).map(player =>

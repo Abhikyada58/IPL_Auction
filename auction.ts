@@ -6,7 +6,7 @@ export type Player = {
   id: string; name: string; role: string; base: number
   nationality?: string | null; photoUrl?: string | null; franchise?: Franchise | null
 }
-export type Member = { name: string; team?: Franchise; ready: boolean; exited?: boolean }
+export type Member = { name: string; teamName?: string; team?: Franchise; ready: boolean; exited?: boolean }
 export type Purchase = Player & { price: number }
 export type Room = {
   code: string; name: string; host: string; creator?: string; limit: number; capacity: number; budget: number;
@@ -27,6 +27,19 @@ export const squadSize = { min: 1, max: 1000, default: 11 } as const
 export function squadFull(room: Room, team?: Franchise) {
   return !!team && room.squadLimit !== undefined &&
     (room.teams[team]?.squad.length ?? 0) >= room.squadLimit
+}
+
+// Franchise codes remain stable internal keys for persisted squads and bids.
+export function assignLobbyTeams(room: Room) {
+  if (room.phase !== 'waiting') return
+  for (const [id, member] of Object.entries(room.members)) {
+    if (member.team || member.exited) continue
+    const slot = franchises.find(code => !room.teams[code])
+    if (!slot || Object.keys(room.teams).length >= room.limit) return
+    member.team = slot
+    member.teamName ||= member.name
+    room.teams[slot] = { captain: id, purse: room.budget, squad: [] }
+  }
 }
 
 export function isLiveAuction(room: Room) {

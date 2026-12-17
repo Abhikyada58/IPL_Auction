@@ -40,7 +40,7 @@ function ranks(room: Room, points: Map<string, number>) {
       id: player.id, name: player.name, points: points.get(player.id) ?? 0
     }))
     const cents = players.reduce((sum, player) => sum + Math.round(player.points * 100), 0)
-    return { team: team as Standing['team'], players, total: cents / 100 }
+    return { team: team as Standing['team'], teamName: room.members[squad.captain]?.teamName, players, total: cents / 100 }
   }).sort((a, b) => b.total - a.total || a.team.localeCompare(b.team))
   let rank = 1
   return standings.map((standing, i): Standing => {

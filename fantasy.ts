@@ -12,6 +12,7 @@ export type Match = {
   performances: Performance[]
 }
 export type Standing = {
+  teamName?: string
   team: Franchise
   rank: number
   movement?: number

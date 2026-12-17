@@ -285,3 +285,5 @@ form,.panel,.stage,.admin-metrics div,.room-banner,.cinema :is(.modes article,.f
 .confirm-action::backdrop {background:#17203355;backdrop-filter:blur(8px)}
 .session-loading {background:var(--foil);background-size:200%;padding:24px;animation:loading 1.5s alternate infinite}
 @keyframes loading {to{background-position:100%}}
+
+.team-badge {overflow-wrap:anywhere;max-width:100%;white-space:normal}

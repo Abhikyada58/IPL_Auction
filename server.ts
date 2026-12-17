@@ -9,7 +9,7 @@ import { installAuth } from './auth.js'
 import { fantasyApi } from './fantasy-api.js'
 import pg from 'pg'
 import { z } from 'zod'
-import { resultDurationMs, advance, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, isLiveAuction, nextBid, settleIfUncontested, type Room } from './auction.js'
+import { assignLobbyTeams, resultDurationMs, advance, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, isLiveAuction, nextBid, settleIfUncontested, type Room } from './auction.js'
 
 const config = z.object({
   DATABASE_URL: z.string().min(1), PORT: z.coerce.number().default(3000)
@@ -41,7 +41,7 @@ const codeSchema = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6}$/)
 const nameSchema = z.string().trim().min(2).max(32)
 const int = (min: number, max: number) => z.number().int().min(min).max(max)
 const actions = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('join'), code: codeSchema, name: nameSchema }),
+  z.object({ type: z.literal('join'), code: codeSchema, name: nameSchema, teamName: nameSchema.optional() }),
   z.object({ type: z.literal('exit'), code: codeSchema }),
   z.object({ type: z.literal('team'), code: codeSchema, team: z.enum(franchises) }),
   z.object({ type: z.literal('ready'), code: codeSchema, ready: z.boolean() }),
@@ -50,7 +50,7 @@ const actions = z.discriminatedUnion('type', [
   z.object({ type: z.literal('bid'), code: codeSchema, id: z.uuid(), version: int(0, Number.MAX_SAFE_INTEGER),
     increase: z.literal(bidIncrements).optional() })
 ])
-const creation = z.object({ name: nameSchema, manager: nameSchema, limit: int(2, 10),
+const creation = z.object({ teamName: nameSchema.optional(), name: nameSchema, manager: nameSchema, limit: int(2, 10),
   squadLimit: int(squadSize.min, squadSize.max).default(squadSize.default),
   budget: int(100, 100000),
   bidSeconds: int(bidTimer.min, bidTimer.max).default(bidTimer.default) })
@@ -295,9 +295,10 @@ io.on('connection', socket => {
         const code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
         const candidate: Room = {
           code, name: input.name, host: uid, creator: uid, limit: input.limit, capacity: 1, squadLimit: input.squadLimit, budget: input.budget,
-          bidSeconds: input.bidSeconds, members: { [uid]: { name: input.manager, ready: false } }, teams: {},
+          bidSeconds: input.bidSeconds, members: { [uid]: { name: input.manager, teamName: input.teamName, ready: false } }, teams: {},
           pool: [], index: 0, version: 0, phase: 'waiting', deadline: null, bid: null
         }
+        assignLobbyTeams(candidate)
         const inserted = await client.query('insert into public.auction_rooms(code,state) values ($1,$2) on conflict do nothing', [code, candidate])
         if (inserted.rowCount) return candidate
       }
@@ -347,7 +348,8 @@ io.on('connection', socket => {
         await ensureAvailable(client, [uid], room.code)
         requireRule(room.phase === 'waiting', 'This auction has already started.')
         requireRule(Object.keys(room.members).length < room.limit * room.capacity, 'This room is full.')
-        room.members[uid] = { name: action.name, ready: false }
+        room.members[uid] = { name: action.name, teamName: action.teamName, ready: false }
+        assignLobbyTeams(room)
         return true
       }
       requireRule(member && !member.exited, 'Join the room before taking an auction action.')
@@ -403,13 +405,14 @@ io.on('connection', socket => {
         return true
       }
       if (action.type === 'ready') {
-        requireRule(member.team, 'Select a franchise first.')
+        assignLobbyTeams(room)
+        requireRule(member.team, 'No team slots available.')
         member.ready = action.ready
         return true
       }
       requireRule(room.host === uid, 'Only the host can start.')
       requireRule(Object.keys(room.teams).length === room.limit &&
-        Object.values(room.members).every(m => m.team && m.ready), 'Fill every franchise slot and ready all managers.')
+        Object.values(room.members).every(m => m.team && m.ready), 'Fill every team slot and ready all managers.')
       await ensureAvailable(client, Object.keys(room.members), room.code)
       const pool = await client.query('select id,name,role,base,nationality,photo_url as "photoUrl",source_data->>\'franchise\' as "franchise" from public.auction_players where active order by pool_order')
       requireRule(pool.rowCount, 'Import an auction player pool first.')
