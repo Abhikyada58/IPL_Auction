@@ -214,7 +214,7 @@ function App() {
       setSaved(previous => previous?.map(item => item.code === finished.code ? finished : item))
     })
     socket.on('room:exited', (code: string) => {
-      clearRoom(code)
+      clearRoom(code, '/')
       refreshTeams(n=>n+1)
     })
     socket.on('room:deleted', roomDeleted)
@@ -291,14 +291,14 @@ function App() {
     } else receive(snapshot)
   }
 
-  function clearRoom(code: string) {
+  function clearRoom(code: string, destination = '/teams') {
     if (latest.current?.snapshot.code === code) latest.current = undefined
     if (activeRoom.current !== code) return
     if (socketRef.current?.connected) void send('detachRoom', code).catch(() => {})
     activeRoom.current = ''
     if (socketRef.current?.connected) setReady(true)
     localStorage.removeItem('cricverse-room')
-    navigate('/teams', { replace:true })
+    navigate(destination, { replace:true })
     setCode('')
     setRoom(undefined)
   }
@@ -306,7 +306,7 @@ function App() {
   function exitRoom(snapshot: Room) {
     void run(async () => {
       await send<{ code: string }>('action', { type: 'exit', code: snapshot.code })
-      clearRoom(snapshot.code)
+      clearRoom(snapshot.code, '/')
       setNotice('You exited the room.')
     })
   }

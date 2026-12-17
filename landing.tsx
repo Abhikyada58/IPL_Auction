@@ -74,6 +74,9 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
  return ()=>{live=false;dispose?.();observer.disconnect()}
  },[])
 
+ const topPlayers = (data?.players ?? []).slice()
+   .sort((a,b) => (b.points ?? 0) - (a.points ?? 0) || a.name.localeCompare(b.name))
+   .slice(0,30)
  const stars=data?.players.filter(portrait).sort((a,b)=>Number(portrait(b).includes("wisden.com"))-Number(portrait(a).includes("wisden.com")))??[]
  const nav=Object.entries(links).map(([id,title])=><OriginButton as="a" key={id} href={'#'+id} aria-current={active===id?'location':undefined} onClick={e=>{e.preventDefault();document.getElementById(id)?.scrollIntoView();toggle(false)}}>{title}</OriginButton>)
  const logo=<img className="cv-anniversary" src="/ipl-20.svg" alt="20 with a cricket batter"/>
@@ -112,15 +115,15 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
 
  </aside></div></div>
  <JerseyRail/>
- <section id="players"><small>IPL auction pool</small><h2>The stars are up for auction</h2>
- {data?<><OriginButton onClick={()=>{expand(!all);setTeamFilter('');search('')}}>{all?'Show all players':'Search players'}</OriginButton> {all&&<input aria-label="Find player" placeholder="Find player" value={query} onChange={e=>search(e.target.value)}/>}
+ <section id="players"><small>IPL auction pool</small><h2>{all?'All auction players':'Top 30 players by points'}</h2>
+ {data?<><OriginButton onClick={()=>{expand(!all);setTeamFilter('');search('')}}>{all?'Show top 30':'Search players'}</OriginButton> {all&&<input aria-label="Find player" placeholder="Find player" value={query} onChange={e=>search(e.target.value)}/>}
  {all && <select aria-label="IPL 2027 squad" value={teamFilter} onChange={e=>setTeamFilter(e.target.value)}>
    <option value="">All players ({data.players.length})</option>
    {franchises.map(team=><option key={team} value={team}>{team} ({data.players.filter(p=>p.franchise===team).length})</option>)}
  </select>}
  {all ? <PhotoGallery key={teamFilter+':'+query.trim().toLowerCase()}>
    {data.players.filter(p=>(!teamFilter||p.franchise===teamFilter)&&p.name.toLowerCase().includes(query.trim().toLowerCase())).map(p=><Card key={p.id} p={p}/>)}
- </PhotoGallery> : <PhotoGallery key="pool">{[...stars,...data.players.filter(p=>!portrait(p))].map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>}</>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <OriginButton onClick={()=>{set(undefined);fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))}}>Retry</OriginButton></p>}</section>
+ </PhotoGallery> : <PhotoGallery key="pool">{topPlayers.map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>}</>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <OriginButton onClick={()=>{set(undefined);fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))}}>Retry</OriginButton></p>}</section>
  <AuctionGuide/>
  <footer>{logo}<nav>{nav}</nav><p>© {new Date().getFullYear()} Unofficial multiplayer cricket auction simulation. No IPL affiliation.</p></footer>
  {invite && <div className="cv-overlay" onKeyDown={e=>{if(e.key==="Escape")closeAccount()}}><div role="dialog" aria-modal="true" className="account-ice cv-window" ref={dialog} aria-label="Account"><canvas ref={ice} aria-hidden="true"/><OriginButton aria-label="Close" onClick={closeAccount}>×</OriginButton>{logo}{children}</div></div>}
