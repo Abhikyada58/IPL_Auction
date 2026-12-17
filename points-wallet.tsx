@@ -11,15 +11,6 @@ export function PointsWallet({selected,choose,children}:{
   choose: (choice:GuideChoice|null)=>void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const ball = useRef<HTMLCanvasElement>(null)
-  useEffect(()=>{
-    let active = true
-    let dispose: (()=>void) | undefined
-    import('./ball').then(({mount})=>{
-      if(active && ball.current) dispose = mount(ball.current,true)
-    }).catch(()=>{})
-    return ()=>{active=false;dispose?.()}
-  },[])
   const [touchOpen,setTouchOpen] = useState(false)
   useEffect(()=>{
     if(!touchOpen) return
@@ -71,21 +62,28 @@ export function PointsWallet({selected,choose,children}:{
   }
 
   return <><div ref={ref} className="points-wallet" data-open={touchOpen || !!selected}
-    onPointerEnter={e=>{if(e.pointerType==='mouse')setTouchOpen(false)}}
-    onPointerDown={e=>{
-      if(e.pointerType!=='mouse' && !(e.target as HTMLElement).closest('button')) setTouchOpen(v=>!v)
-    }} role="group" aria-label="Choose a guide">
+    onPointerEnter={e=>{if(e.pointerType==='mouse')setTouchOpen(true)}}
+    onPointerLeave={e=>{if(e.pointerType==='mouse')setTouchOpen(false)}}
+    onKeyDown={e=>{if(e.key==='Escape')setTouchOpen(false)}}
+    onPointerDown={e=>{if(e.pointerType!=='mouse' && !(e.target as HTMLElement).closest('button'))setTouchOpen(v=>!v)}}
+    role="group" aria-label="Choose a guide">
     <div className="wallet-space">
       <div className="wallet-body">
         <div className="wallet-back"/>
+        <button type="button" className="album-cover" aria-label="Open guide book"
+          aria-expanded={touchOpen || !!selected}
+          onClick={e=>setTouchOpen(e.detail===0 ? !touchOpen : true)}>
+          <img src="/guide-logo.png" width="71" height="71" alt=""/>
+          <strong>Auction<br/>Guide</strong>
+          <span>CRICVERSE</span>
+        </button>
         {(['points','rules'] as const).map(key=>
-          <OriginButton key={key} type="button" className="guide-choice" data-choice={key}
+          <button key={key} type="button" className="guide-choice" data-choice={key}
             aria-haspopup="dialog" aria-expanded={selected===key} aria-controls="guide-detail"
             onClick={event=>{origin.current=event.currentTarget;choose(key)}}>
+            <img src={key==='points'?'/cup.webp':'/hall.webp'} alt=""/>
             {key==='points'?'Fantasy Points':'Auction Rules'}
-          </OriginButton>)}
-        <div className="wallet-face" aria-hidden="true"><canvas ref={ball} width="96" height="96"/></div>
-        <div className="wallet-band"/>
+          </button>)}
       </div>
     </div>
   </div>
