@@ -19,7 +19,7 @@ function PlayerTunnel({cards}:{cards:ReactNode[]}) {
   const {scrollYProgress} = useScroll({container:root})
   const last = cards.length - 1
   const target = useTransform(scrollYProgress,[0,1],[0,last])
-  const position = useSpring(target,{stiffness:105,damping:26,restDelta:.001})
+  const position = useSpring(target,{stiffness:324,damping:36,restDelta:.001})
   useEffect(()=>position.on('change',value=>setCurrent(Math.round(value))),[position])
 
   function move(step:number) {
@@ -31,7 +31,7 @@ function PlayerTunnel({cards}:{cards:ReactNode[]}) {
     <div className="pool-scroll" ref={root} tabIndex={0} aria-label="Auction players">
       <PerspectiveTunnelHero cards={cards} position={position} current={current}
         title={<>IPL<br/>Auction<br/>2027</>} caption="Scroll to explore the player pool"/>
-      <div aria-hidden="true" style={{height:last*145}}/>
+      <div aria-hidden="true" style={{height:last*72}}/>
     </div>
     <div className="flight-controls">
       <OriginButton aria-label="Previous players" disabled={!current} onClick={()=>move(-1)}>&larr;</OriginButton>

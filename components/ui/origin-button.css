@@ -17,7 +17,7 @@
   border-radius:50%;
   background:#161616;
   transform:translate(-50%,-50%) scale(0);
-  transition:transform .9s cubic-bezier(.35,.05,.25,1);
+  transition:transform .42s cubic-bezier(.35,.05,.25,1);
 }
 #root :is(nav,.bar) .origin-button {border-radius:12px}
 /* Keep the header surface still while the pointer-origin circle expands. */
@@ -30,7 +30,7 @@ html[data-theme=dark] #root .bar > button.origin-button:not(.launch,.plain) {
   background:var(--elevated);
 }
 body .origin-button:not(.guide-choice) {
-  transition:color .6s ease-in-out,scale .16s;
+  transition:color .28s ease-in-out,scale .16s;
 }
 #root nav a.origin-button {
   display:inline-flex;
