@@ -16,7 +16,7 @@ const rulesSchema = z.array(z.object({
 const playerSchema = z.object({
   name: z.string().trim().min(1).max(80),
   role: z.string().trim().min(1).max(40),
-  base: z.number().int().min(1).max(100000),
+  base: z.number().int().min(0).max(100000),
   nationality: z.string().trim().max(70).nullish(),
   photoUrl: z.union([z.literal(''), z.url({ protocol: /^https$/ }).max(1024)]).nullish()
 })
@@ -63,7 +63,7 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
 
   api.get('/showcase', async (_req, res) => {
     const { rows: players } = await db.query(`
-      select a.id,a.name,a.role,a.nationality,a.base,a.photo_url as "photoUrl",scores.points
+      select a.id,a.name,a.role,a.nationality,a.base,a.photo_url as "photoUrl",a.source_data->>'franchise' as "franchise",coalesce(scores.points,0) as points
       from public.auction_players a left join (
         select p.player_id, sum(${scoredStat})::float as points
         from public.fantasy_performances p join public.fantasy_matches m on m.id=p.match_id and m.published
@@ -123,7 +123,7 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
 
   api.get('/admin', async (_req, res) => {
     const [players, matches, scoring, metrics] = await Promise.all([
-      db.query('select id,name,role,base,active,nationality,photo_url as "photoUrl" from public.auction_players order by active desc,pool_order'),
+      db.query('select id,name,role,base,active,nationality,photo_url as "photoUrl",source_data->>\'franchise\' as "franchise" from public.auction_players order by active desc,pool_order'),
       db.query<Match>(`select id,title,played_on::text as "playedOn",published,revision,
         coalesce((select jsonb_agg(jsonb_build_object('playerId',p.player_id,'stats',p.stats) order by p.player_id)
                   from public.fantasy_performances p where p.match_id=m.id),'[]'::jsonb) as performances

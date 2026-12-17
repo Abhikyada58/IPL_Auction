@@ -375,7 +375,7 @@ io.on('connection', socket => {
         requireRule(room.bid?.team !== member.team, 'Your franchise already leads.')
         requireRule(room.bid || action.increase === undefined, 'The opening bid starts at the base price.')
         const amount = nextBid(room, action.increase)
-        requireRule(room.pool[room.index] && amount > (room.bid?.amount ?? 0), 'Bid too low. Choose a higher price.')
+        requireRule(room.pool[room.index] && (room.bid ? amount > room.bid.amount : amount >= 0), 'Bid too low. Choose a higher price.')
         requireRule(amount <= team.purse, 'Your purse cannot cover this bid.')
         room.bid = { team: member.team, amount }
         room.bidHistory ??= []
@@ -411,7 +411,7 @@ io.on('connection', socket => {
       requireRule(Object.keys(room.teams).length === room.limit &&
         Object.values(room.members).every(m => m.team && m.ready), 'Fill every franchise slot and ready all managers.')
       await ensureAvailable(client, Object.keys(room.members), room.code)
-      const pool = await client.query('select id,name,role,base,nationality,photo_url as "photoUrl" from public.auction_players where active order by pool_order')
+      const pool = await client.query('select id,name,role,base,nationality,photo_url as "photoUrl",source_data->>\'franchise\' as "franchise" from public.auction_players where active order by pool_order')
       requireRule(pool.rowCount, 'Import an auction player pool first.')
       room.pool = pool.rows
       room.phase = 'bidding'
@@ -472,6 +472,6 @@ worker.unref()
 if (!onVercel) {
   await recoverAuctions()
   await db.query('select 1 from public.auction_rooms limit 1')
-  server.listen(config.PORT, process.env.AUCTION_BIND_HOST, () => console.log('CRICVERSE listening on port', config.PORT))
+  server.listen(config.PORT, process.env.AUCTION_BIND_HOST, () => console.log('IPL Auction listening on port', config.PORT))
 }
 

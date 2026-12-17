@@ -1,3 +1,4 @@
+import { OriginButton } from './components/ui/origin-button'
 import { ConfirmAction } from './confirm-action'
 import { useEffect, useState, type FormEvent } from 'react'
 import { TeamBadge } from './team-badge'
@@ -217,10 +218,10 @@ export function AdminPanel() {
   return <section className="fantasy-admin">
     <h1>Admin Panel</h1>
     <nav aria-label="Admin sections">
-      <button aria-pressed={tab === 'players'} onClick={() => setTab('players')}>Auction players</button>
-      <button aria-pressed={tab === 'matches'} onClick={() => setTab('matches')}>Match performance</button>
-      <button aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Player scores</button>
-      <button aria-pressed={tab === 'rules'} onClick={() => setTab('rules')}>Scoring rules</button>
+      <OriginButton aria-pressed={tab === 'players'} onClick={() => setTab('players')}>Auction players</OriginButton>
+      <OriginButton aria-pressed={tab === 'matches'} onClick={() => setTab('matches')}>Match performance</OriginButton>
+      <OriginButton aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Player scores</OriginButton>
+      <OriginButton aria-pressed={tab === 'rules'} onClick={() => setTab('rules')}>Scoring rules</OriginButton>
     </nav>
     {error && <p className="message" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
@@ -238,8 +239,8 @@ export function AdminPanel() {
         <h2>Player pool</h2>
         <label>Search players<input value={filter} onChange={e => setFilter(e.target.value)}/></label>
         {data.players.filter(item => item.name.toLowerCase().includes(filter.toLowerCase())).map(item => <article className="admin-row" key={item.id}>
-          <div><strong>{item.name}</strong><small>{item.role} · ₹{item.base} L · {item.active ? 'In pool' : 'Archived'}</small></div>
-          <button disabled={pending} onClick={() => setPlayer(item)} aria-label={`Edit ${item.name}`}>Edit</button>
+          <div><strong>{item.name}</strong><small>{item.role} · ₹{item.base} L · {item.active ? 'In pool' : 'Archived'}</small>{item.franchise && <small>{item.franchise}</small>}</div>
+          <OriginButton disabled={pending} onClick={() => setPlayer(item)} aria-label={`Edit ${item.name}`}>Edit</OriginButton>
         </article>)}
       </div>
       {player && <form onSubmit={savePlayer}>
@@ -248,12 +249,12 @@ export function AdminPanel() {
         <label>Role<input required maxLength={40} value={player.role} onChange={e => setPlayer({ ...player, role: e.target.value })}/></label>
         <label>Nationality<input maxLength={70} value={player.nationality ?? ''} onChange={e => setPlayer({ ...player, nationality: e.target.value })}/></label>
         <label>Player photograph URL<input type="url" maxLength={1024} placeholder="https://" value={player.photoUrl ?? ''} onChange={e => setPlayer({ ...player, photoUrl: e.target.value })}/></label>
-        <label>Base price in lakhs<input required type="number" min={1} max={100000} value={player.base || ''} onChange={e => setPlayer({ ...player, base: Number(e.target.value) })}/></label>
+        <label>Base price in lakhs<input required type="number" min={0} max={100000} value={player.base ?? ''} onChange={e => setPlayer({ ...player, base: Number(e.target.value) })}/></label>
         {!data.players.find(item => item.id === player.id)?.active && <label className="admin-checkbox">
           <input type="checkbox" checked={player.active} onChange={e => setPlayer({ ...player, active: e.target.checked })}/> Return to auction pool
         </label>}
-        <button className="primary" disabled={pending}>Save player</button>
-        <button type="button" disabled={pending} onClick={() => setPlayer(null)}>Cancel</button>
+        <OriginButton className="primary" disabled={pending}>Save player</OriginButton>
+        <OriginButton type="button" disabled={pending} onClick={() => setPlayer(null)}>Cancel</OriginButton>
         {data.players.find(item => item.id === player.id)?.active && <ConfirmAction label="Remove player" disabled={pending}
           message={`Remove ${player.name} from future auctions?`} onConfirm={() => {
             void save(async () => {
@@ -281,10 +282,10 @@ export function AdminPanel() {
         <label>Display name<input required maxLength={50} value={rule.label} onChange={e => updateRule(i, { label: e.target.value })}/></label>
         <label>Points per unit<input required type="number" step=".01" min={-100000} max={100000} value={Number.isNaN(rule.points) ? '' : rule.points}
           onChange={e => updateRule(i, { points: e.target.valueAsNumber })}/></label>
-        <button type="button" disabled={pending} onClick={() => setRules(rules.filter((_item, index) => index !== i))}>Remove</button>
+        <OriginButton type="button" disabled={pending} onClick={() => setRules(rules.filter((_item, index) => index !== i))}>Remove</OriginButton>
       </div>)}
-      <button type="button" disabled={pending || rules.length >= 40} onClick={() => setRules([...rules, { key: '', label: '', points: 0 }])}>Add rule</button>
-      <button className="primary" disabled={pending}>Save scoring rules</button>
+      <OriginButton type="button" disabled={pending || rules.length >= 40} onClick={() => setRules([...rules, { key: '', label: '', points: 0 }])}>Add rule</OriginButton>
+      <OriginButton className="primary" disabled={pending}>Save scoring rules</OriginButton>
     </form>}
 
     {data && tab === 'matches' && <form className="admin-grid" onSubmit={saveMatch}>
@@ -302,23 +303,23 @@ export function AdminPanel() {
         <option value="">Choose player</option>
         {available.map(item => <option key={item.id} value={item.id}>{item.name}{!item.active ? ' (archived)' : ''}</option>)}
       </select></label>
-      <button type="button" disabled={!nextPlayer || pending || match.performances.length >= 80} onClick={() => {
+      <OriginButton type="button" disabled={!nextPlayer || pending || match.performances.length >= 80} onClick={() => {
         const row: Performance = { playerId: nextPlayer, stats: {} }
         setMatch({ ...match, performances: [...match.performances, row] })
         setNextPlayer('')
-      }}>Add performance row</button>
+      }}>Add performance row</OriginButton>
       {match.performances.map(row => <fieldset key={row.playerId}>
         <legend>{data.players.find(item => item.id === row.playerId)?.name ?? row.playerId}</legend>
         <div className="admin-stats">{editColumns.map(rule => <label key={rule.key}>{rule.label}
           <input type="number" min={0} max={100000} value={row.stats[rule.key] ?? ''} onChange={e => updateStats(row.playerId, rule.key, e.target.value)}/>
         </label>)}</div>
-        <button type="button" disabled={pending} onClick={() => setMatch({
+        <OriginButton type="button" disabled={pending} onClick={() => setMatch({
           ...match, performances: match.performances.filter(item => item.playerId !== row.playerId)
-        })}>Remove performance row</button>
+        })}>Remove performance row</OriginButton>
       </fieldset>)}
       <div className="controls">
-        {!match.published && <button value="draft" disabled={pending}>Save draft</button>}
-        <button className="primary" value="publish" disabled={pending}>{match.published ? 'Publish corrections' : 'Publish match'}</button>
+        {!match.published && <OriginButton value="draft" disabled={pending}>Save draft</OriginButton>}
+        <OriginButton className="primary" value="publish" disabled={pending}>{match.published ? 'Publish corrections' : 'Publish match'}</OriginButton>
       </div>
     </form>}
   </section>

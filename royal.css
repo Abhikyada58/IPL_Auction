@@ -39,7 +39,16 @@ form,.panel,.stage,.cinema .cv-window,.confirm-action,.rule-columns article {bor
 .royal .tile img {filter:none;object-position:50% 45%}
 .royal .tile:after {background:linear-gradient(transparent 27%,#ffffffed 61%,var(--paper) 75%);mix-blend-mode:normal}
 .royal .tile b {background:var(--accent);color:var(--ink);box-shadow:var(--halo)}
-.royal .tile:hover:enabled{color:var(--cyan);box-shadow:var(--halo)}
+.cinema.royal .tile:hover:enabled{transform:none;background:var(--paper);color:var(--ink);border-color:var(--line);box-shadow:var(--shadow)}
+.cinema.royal .tile {transition:transform .3s ease,box-shadow .3s ease}
+@media (hover:hover) and (pointer:fine) {
+  .cinema.royal .tile:hover:enabled {transform:translateY(-4px);box-shadow:0 14px 28px #0002,0 4px 10px #0001}
+  .cinema.royal .tile:active:enabled {transform:translateY(-1px)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .cinema.royal .tile:enabled {transition:none;transform:none}
+  .cinema.royal .tile:hover:enabled {transform:none}
+}
 
 
 

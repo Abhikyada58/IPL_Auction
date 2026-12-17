@@ -160,6 +160,9 @@ try {
   console.log('target',n)
   const cmd=(method,p)=>call(method,p,sessionId)
   const run=async expression=>{
+    if(expression.includes('.requestSubmit()') || (expression.includes('.click()') && !expression.includes('.bid'))){
+      await until(()=>run('!document.documentElement.dataset.cvTransition'))
+    }
     const r=await cmd('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true}).catch(err=>{console.log('Failed expression',expression.slice(0,100));throw err})
     if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||expression)
     return r.result.value
@@ -168,7 +171,7 @@ try {
   await cmd('Page.enable')
   await cmd('Network.enable')
   if(!context)await cmd('Page.addScriptToEvaluateOnNewDocument',{source:"if(!sessionStorage.seeded){document.cookie='cricverse_session="+String(n).repeat(64)+";path=/';sessionStorage.seeded=1}"})
-  await cmd('Page.navigate',{url:context?base+'/teams/'+code+'/auction':base+'/teams'})
+  await cmd('Page.navigate',{url:context?base+'/teams/'+context.code+'/auction':base+'/teams'})
   await sleep(400)
   if(context){
     await until(()=>run('!!document.querySelector(".countdown")'))
@@ -181,6 +184,78 @@ try {
   const send=(event,data)=>run('s.timeout(4000).emitWithAck('+JSON.stringify(event)+','+JSON.stringify(data)+')')
   return {cmd,run,send,browserContextId,targetId,act:data=>send('action',data)}
  }
+ if(process.argv.includes('--invite')){
+  const host=await browser(1)
+  const fill=(selector,value)=>`{
+    const field=document.querySelector(${JSON.stringify(selector)})
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,${JSON.stringify(value)})
+    field.dispatchEvent(new Event('input',{bubbles:true}))
+  }`
+
+  await host.cmd('Emulation.setDeviceMetricsOverride',{width:360,height:780,deviceScaleFactor:1,mobile:true})
+  await until(()=>host.run('!!document.querySelector(".cv-heading button.primary:enabled")'))
+  await until(()=>host.run('document.querySelector(".cv-header .cv-anniversary")?.naturalWidth>0'))
+  await host.run('document.querySelector(".cv-heading button.primary").click()')
+  await until(()=>host.run('!!document.querySelector("[name=roomName]")'))
+  await host.run(fill('.cv-modal .name input','Captain')+fill('[name=roomName]','  '))
+  await host.run('document.querySelector(".cv-modal form").requestSubmit()')
+  await until(()=>host.run('!!document.querySelector(".cv-modal [role=alert]")'))
+  assert.equal(rooms.size,0)
+  assert(await host.run('!document.querySelector("#invite-code")'))
+  await host.run(fill('[name=roomName]','Invite test'))
+  await host.run('document.querySelector(".cv-modal form").requestSubmit()')
+  await until(()=>host.run('!!document.querySelector("#invite-code")'))
+  await until(()=>host.run('!document.documentElement.dataset.cvTransition'))
+  const code=await host.run('document.querySelector("#invite-code").value')
+  assert.equal(rooms.size,1)
+  assert(rooms.has(code))
+  const link=base+'/?room='+code
+  assert.equal(await host.run('document.querySelector("#invite-link").value'),link)
+  assert(await host.run('document.documentElement.scrollWidth<=innerWidth && document.querySelector(".cv-modal").scrollWidth<=document.querySelector(".cv-modal").clientWidth'))
+  await host.run(`Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>window.copied=t}})
+    Object.defineProperty(navigator,'share',{configurable:true,value:undefined})
+    document.querySelectorAll('.invite-field button')[0].click()`)
+  assert.equal(await host.run('window.copied'),code)
+  await host.run("document.querySelectorAll('.invite-field button')[1].click()")
+  assert.equal(await host.run('window.copied'),link)
+  await host.run("window.copied='';document.querySelector('.invite-share').click()")
+  assert.equal(await host.run('window.copied'),link)
+  await host.run("Object.defineProperty(navigator,'share',{value:async data=>window.shared=data.url});document.querySelector('.invite-share').click()")
+  assert.equal(await host.run('window.shared'),link)
+  await host.run("navigator.clipboard.writeText=async()=>{throw Error()};document.querySelector('.invite-field button').click()")
+  await until(()=>host.run('document.body.innerText.includes("Clipboard unavailable")'))
+  await host.run('document.querySelector(".cv-modal [aria-label=Close]").click()')
+  console.log('PASS mobile creation, backend code, mocked clipboard, share, fallback, permission denial')
+  const guest=await browser(2)
+  await guest.cmd('Network.clearBrowserCookies')
+  await guest.cmd('Page.navigate',{url:link})
+  await until(()=>guest.run('location.pathname==="/login" && !!document.querySelector("#account")'))
+  await until(()=>guest.run('document.querySelector(".account-ice .cv-anniversary")?.naturalWidth>0'))
+  await guest.run(fill('#account input[type=email]','qa@example.com')+fill('#account input[type=password]','qa-password'))
+  await guest.run('document.querySelector("#account").requestSubmit()')
+  await until(()=>guest.run('document.querySelector("#join-code")?.value==="'+code+'"'))
+  await guest.run(fill('.cv-modal .name input','Guest')+fill('#join-code','000000'))
+  await guest.run('document.querySelector(".cv-modal form").requestSubmit()')
+  await until(()=>guest.run('document.body.innerText.includes("Room not found")'))
+  await guest.run(fill('#join-code',code))
+  await guest.run('document.querySelector(".cv-modal form").requestSubmit()')
+  await until(()=>guest.run('location.pathname==="/teams/'+code+'/auction" && !!document.querySelector(".roster")'))
+  assert.equal(Object.keys(rooms.get(code).members).length,2)
+  const third=await browser(3)
+  assert.match((await third.act({type:'join',code,name:'Third'})).error,/full/)
+  await third.cmd('Page.navigate',{url:base+'/?room=BAD'})
+  await until(()=>third.run('document.body?.innerText.includes("Invalid room code")'))
+  await third.cmd('Page.navigate',{url:link})
+  await until(()=>third.run('document.querySelector("#join-code")?.value==="'+code+'"'))
+  await third.run(fill('.cv-modal .name input','Third'))
+  await third.run('document.querySelector(".cv-modal form").requestSubmit()')
+  await until(()=>third.run('document.body.innerText.includes("This room is full")'))
+  rooms.delete(code)
+  await third.run('document.querySelector(".cv-modal form").requestSubmit()')
+  await until(()=>third.run('document.body.innerText.includes("Room not found")'))
+  console.log('PASS invitation login, prefill, missing room, join and full room')
+ } else {
+
  const [a,b,c,d]=[await browser(1),await browser(2),await browser(3),await browser(4)]
  const abc=[a,b,c]
  const create={name:'Test match',manager:'Manager',budget:330,limit:3,bidSeconds:8,squadLimit:2}
@@ -384,7 +459,7 @@ try {
  await fresh(1)
  const secondDeadline=rooms.get(code).deadline
  await call('Target.closeTarget',{targetId:c.targetId})
- abc[2]=await browser(3,{browserContextId:c.browserContextId})
+ abc[2]=await browser(3,{browserContextId:c.browserContextId,code})
  assert.equal(rooms.get(code).deadline,secondDeadline)
  assert.equal(await abc[2].run('document.querySelectorAll("ol li").length'),bids.size)
  console.log('PASS tab closed and reopened with saved account and room')
@@ -447,6 +522,7 @@ try {
  }); document.querySelector('#account').requestSubmit()`)
  await until(()=>a.run('location.pathname==="/teams" && !!document.querySelector(".cv-heading")'))
  console.log('PASS admin access check, admin refresh and signup redirect')
+ }
  }
 } catch(e){console.error(e);process.exitCode=1}
 finally {if(ws?.readyState===1)ws.send(JSON.stringify({id:999999,method:'Browser.close'}));else edge.kill();await sleep(400);process.exit(process.exitCode||0)}

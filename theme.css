@@ -1,0 +1,93 @@
+﻿#root button.theme-toggle {
+  display:grid;place-items:center;flex:none;width:42px;height:42px;min-height:0;
+  padding:0;border:1px solid var(--line);border-radius:12px;
+  background:var(--elevated);color:var(--ink);box-shadow:none;
+}
+#root button.theme-toggle:hover {background:var(--neutral);transform:none}
+#root button.theme-toggle:active {scale:.94}
+@media(max-width:520px) {
+  #root button.theme-toggle {width:36px;height:36px}
+  .masthead.cv-header {gap:4px;padding-inline:8px}
+  .cv-header .cv-anniversary {width:42px}
+  .cv-header nav {flex:1;justify-content:flex-end}
+  #root .cv-header nav a.origin-button {padding-inline:4px}
+  .cv-header nav button.origin-button {padding-inline:6px}
+}
+
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --cream:#0c0b0b;--paper:#171616;--elevated:#222121;--neutral:#343232;
+  --ink:#faf9f6;--brand:#faf9f6;--cyan:#faf9f6;--secondary:#bdb9b6;
+  --lavender:#222121;--silver:#464240;--line:#393635;--mint:#192922;
+  --positive:#5be2ae;--negative:#df4939;--gold:#ffe085;
+  --glass:#181717ed;--champagne:#33291a;--soft-gold:#3b3219;
+  --shadow:0 12px 32px #0003;--halo:0 6px 18px #0004;
+  --ice:linear-gradient(120deg,#161616,#262626);--foil:var(--elevated);
+}
+html[data-theme=dark] :is(body,.cinema) {background:var(--cream)}
+html[data-theme=dark] .cv-anniversary {filter:invert(1)}
+html[data-theme=dark] .royal .showcase {
+  background:radial-gradient(ellipse at 60% 90%,#392519,transparent 65%),var(--paper);
+  border-color:var(--line)
+}
+html[data-theme=dark] :is(.cv-card,.masthead,.rule-columns article,.cinema.royal .cv-window.account-ice,.royal .bar nav.opened) {
+  background:var(--paper);border-color:var(--line)
+}
+html[data-theme=dark] :is(.account-ice #account input,.cinema input,select,input:focus) {color:var(--ink);background:var(--cream)}
+html[data-theme=dark] :is(button:not(.kit,.guide-choice,.return-card),.game-link,.royal .bar .plain,.purse,.admin-metrics div,.medals article) {
+  background:var(--elevated);color:var(--ink);border-color:var(--line)
+}
+html[data-theme=dark] :is(button.primary,button.launch,button[aria-pressed=true],.tile b,.teams-heading .game-link,#players>button,#rules .guide-choice:first-child) {
+  background:var(--accent);color:#141414;border-color:#e3b905
+}
+html[data-theme=dark] button:is(.exit-room,.cv-danger) {background:#b83224;color:white}
+html[data-theme=dark] #guide-detail {--card-color:#292828;--card-ink:#fff;border-color:var(--line)}
+html[data-theme=dark] #rules #guide-detail .return-card {background:#393737;color:white;border-color:#565454}
+html[data-theme=dark] #rules .guide-choice[data-choice=rules] {background:#292828;color:white}
+html[data-theme=dark] .cv-status[data-live=true] {background:#12372c}
+html[data-theme=dark] .origin-button::before {background:#474341}
+html[data-theme=dark] .royal .bar a[aria-current] {background:var(--soft-gold);color:var(--accent)}
+html[data-theme=dark] .royal .intro h1 span {background:none;color:var(--accent)}
+html[data-theme=dark] .royal .tile::after {background:linear-gradient(transparent 28%,var(--paper) 76%)}
+html[data-theme=dark] .cv-tunnel .tunnel-copy :is(strong,p,span) {color:var(--ink)}
+html[data-theme=dark] .cv-tunnel::after {border-color:#fff2}
+html[data-theme=dark] :is(.manager-avatar,.team-badge,.points-wallet .wallet-face,.countdown,.player-portrait) {color:#191919}
+html[data-theme=dark] .team-toast {background:var(--elevated);color:white}
+html[data-theme=dark] .room-banner {background:linear-gradient(90deg,var(--paper) 30%,#14131399),url(/hall.webp) right center/auto 240% no-repeat}
+html[data-theme=dark] .cv-modal .invite-share {background:#225be0;color:white}
+
+/* Two soft masks travel together, leaving a warm seam between the snapshots. */
+html[data-theme-wave] {
+  --wave:url("/theme-wave.svg");
+}
+html[data-theme-wave=light] {
+  --wave:url("/theme-wave-down.svg");
+}
+html[data-theme-wave]::view-transition {background:#df8869;pointer-events:none}
+html[data-theme-wave]::view-transition-group(root) {animation:none}
+html[data-theme-wave]::view-transition-image-pair(root) {isolation:isolate}
+html[data-theme-wave]::view-transition-old(root),
+html[data-theme-wave]::view-transition-new(root) {
+  mix-blend-mode:normal;
+  mask-image:var(--wave);
+  mask-size:100% 300%;
+  mask-repeat:no-repeat;
+  animation:theme-rise 1.15s cubic-bezier(.48,.05,.36,1) both;
+}
+html[data-theme-wave]::view-transition-old(root) {
+  mask-image:linear-gradient(black,black),var(--wave);
+  mask-composite:exclude;
+}
+html[data-theme-wave]::view-transition-new(root) {animation-delay:28ms}
+html[data-theme-wave=light]::view-transition-old(root),
+html[data-theme-wave=light]::view-transition-new(root) {animation-name:theme-fall}
+@keyframes theme-fall {from{mask-position:0 100%}to{mask-position:0 0}}
+@keyframes theme-rise {from{mask-position:0 0}to{mask-position:0 100%}}
+html[data-theme-wave] .theme-toggle {view-transition-name:theme-icon}
+html[data-theme-wave]::view-transition-old(theme-icon) {animation:icon-out .24s ease-in both}
+html[data-theme-wave]::view-transition-new(theme-icon) {animation:icon-out .28s .22s ease-out reverse both}
+@keyframes icon-out {to{opacity:0;transform:rotate(75deg) scale(.18)}}
+html[data-theme=dark] .poster {mix-blend-mode:normal}
+html[data-theme=dark] .arena {filter:brightness(.6) saturate(.7)}
+html[data-theme=dark] .cricket-scene {border-radius:18px}
+html[data-theme=dark] .pool-link {color:var(--ink)}

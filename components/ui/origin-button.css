@@ -1,0 +1,62 @@
+﻿.origin-button {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+.origin-button::before {
+  content:"";
+  pointer-events:none;
+  position:absolute;
+  z-index:-1;
+  left:var(--origin-x,50%);
+  top:var(--origin-y,50%);
+  width:var(--origin-size,220%);
+  aspect-ratio:1;
+  border-radius:50%;
+  background:#161616;
+  transform:translate(-50%,-50%) scale(0);
+  transition:transform .9s cubic-bezier(.35,.05,.25,1);
+}
+#root :is(nav,.bar) .origin-button {border-radius:12px}
+/* Keep the header surface still while the pointer-origin circle expands. */
+#root .bar > button.origin-button:not(.launch,.plain) {
+  background:var(--glass);
+  border-color:var(--line);
+  transform:none;
+}
+html[data-theme=dark] #root .bar > button.origin-button:not(.launch,.plain) {
+  background:var(--elevated);
+}
+body .origin-button:not(.guide-choice) {
+  transition:color .6s ease-in-out,scale .16s;
+}
+#root nav a.origin-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:40px;
+  padding:8px clamp(8px,1vw,16px);
+  white-space:nowrap;
+}
+#root .cv-header nav {gap:4px}
+#root .cinema footer nav {gap:4px;flex-wrap:wrap;justify-content:center}
+#root .bar nav.opened {padding:8px;gap:4px}
+body .origin-button:focus-visible {
+  outline:2px solid #b78c00;
+  outline-offset:3px;
+}
+body .origin-button:focus-visible::before {left:50%;top:50%;width:220%}
+body .origin-button:active:enabled,#root a.origin-button:active {scale:.985}
+body .origin-button:is(:focus-visible,:active):not(:disabled) {color:white!important}
+body .origin-button:is(:focus-visible,:active):not(:disabled)::before {transform:translate(-50%,-50%) scale(1)}
+@media (hover:hover) {
+  body .origin-button:hover:not(:disabled) {color:white!important}
+  body .origin-button:hover:not(:disabled)::before {transform:translate(-50%,-50%) scale(1)}
+}
+@media (prefers-reduced-motion:reduce) {
+  body .origin-button:not(.guide-choice),.origin-button::before {transition:none}
+}
+
+.origin-button:is(.exit-room,.cv-danger)::before {background:#831e1a}

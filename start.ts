@@ -22,13 +22,13 @@ if (result.success) {
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CRICVERSE setup</title>
-<h1>CRICVERSE</h1>
+<title>IPL Auction setup</title>
+<h1>IPL Auction</h1>
 <h2>Supabase setup required</h2>
-<p>Set these values in the local <code>.env</code> file, then restart CRICVERSE.</p>
+<p>Set these values in the local <code>.env</code> file, then restart IPL Auction.</p>
 <ul>${invalid.map(key => `<li><code>${key}</code></li>`).join('')}</ul>
 <p>Registration and the multiplayer auction will be available after setup.</p>
 </html>`)
   })
-  app.listen(port, '127.0.0.1', () => console.log(`CRICVERSE setup page at http://localhost:${port}`))
+  app.listen(port, '127.0.0.1', () => console.log(`IPL Auction setup page at http://localhost:${port}`))
 }

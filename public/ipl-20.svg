@@ -1,0 +1,13 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 0 146 146" role="img" aria-labelledby="title">
+  <title id="title">20 with a cricket batter</title>
+  <g fill="none" stroke="#000" stroke-linecap="round">
+    <path stroke-width="5" d="M24 46C61 13 88 24 68 60S22 115 14 101C7 89 33 73 60 85S102 100 116 88"/>
+    <ellipse cx="104" cy="56" rx="27" ry="39" transform="rotate(21 104 56)" stroke-width="6"/>
+  </g>
+  <g fill="#000" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" paint-order="stroke">
+    <path d="M58 44L100 36L102 41L60 51Z"/>
+    <circle cx="93" cy="54" r="7"/>
+    <path fill-rule="evenodd" d="M98 60Q108 57 107 43L101 42L99 37L111 35Q119 40 111 60L106 66L123 80Q136 88 140 101Q141 104 137 107L117 124L114 125L113 130L110 127L104 134L103 137Q99 139 94 137Q92 132 95 129L101 122L107 113Q113 109 112 103L110 95L95 90L80 74L72 53L67 49L74 44L82 50L89 65L95 69Z M95 133Q98 131 101 134L101 136H96Z"/>
+    <path fill="#fff" stroke="none" d="M118 103Q123 100 128 104Q123 102 118 103Z"/>
+  </g>
+</svg>

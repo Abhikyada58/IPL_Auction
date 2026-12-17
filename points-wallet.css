@@ -86,7 +86,7 @@ html:has(#guide-detail){overflow:hidden}
   border-radius:18px;background:var(--card-color);box-shadow:0 25px 80px #17203355;
   overscroll-behavior:contain;
 }
-.cinema #guide-detail[data-guide=rules]{--card-color:var(--brand);--card-ink:white}
+.cinema #guide-detail[data-guide=rules]{--card-color:#191919;--card-ink:white}
 #guide-detail::backdrop{background:#141b2f55;backdrop-filter:blur(5px)}
 #guide-detail .rule-columns{position:relative;display:block}
 #rules #guide-detail article{padding:0 clamp(16px,4vw,30px) 22px;border:0;background:linear-gradient(var(--card-color) 70px,var(--paper) 70px);animation:none}
@@ -103,12 +103,12 @@ html:has(#guide-detail){overflow:hidden}
 #rules .cv-overlay { overflow:clip; overscroll-behavior:none }
 #rules #guide-detail[data-guide=rules] {
   max-height:calc(100dvh - 24px);
-  overflow:clip;
+  overflow:auto;
 }
 @media (max-height:680px), (max-width:540px) {
   #rules #guide-detail[data-guide=rules] article {
     padding:0 16px 16px;
-    background:linear-gradient(var(--card-color) 52px,white 52px)
+    background:linear-gradient(var(--card-color) 52px,var(--paper) 52px)
   }
   #rules #guide-detail[data-guide=rules] h3 {line-height:52px;margin-bottom:0;font-size:19px}
   #guide-detail[data-guide=rules] .return-card {top:8px;right:10px;width:36px;height:36px}

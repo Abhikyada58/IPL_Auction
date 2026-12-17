@@ -2,7 +2,10 @@ export const bidTimer = { min: 5, max: 120, default: 10 } as const
 
 export const franchises = ['CSK','MI','RCB','GT','KKR','RR','SRH','DC','PBKS','LSG'] as const
 export type Franchise = typeof franchises[number]
-export type Player = { id: string; name: string; role: string; base: number; nationality?: string | null; photoUrl?: string | null }
+export type Player = {
+  id: string; name: string; role: string; base: number
+  nationality?: string | null; photoUrl?: string | null; franchise?: Franchise | null
+}
 export type Member = { name: string; team?: Franchise; ready: boolean; exited?: boolean }
 export type Purchase = Player & { price: number }
 export type Room = {

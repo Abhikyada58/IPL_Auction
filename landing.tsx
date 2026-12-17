@@ -1,3 +1,5 @@
+import { ThemeToggle } from './components/ui/theme-toggle'
+import { OriginButton } from './components/ui/origin-button'
 import { frost, breakIce } from './account-ice'
 import { AuctionGuide } from './auction-guide'
 import { JerseyRail } from './jersey-rail'
@@ -15,8 +17,8 @@ function Card({p}:{p:Star}){
  const [failed,fail]=useState(false)
  return <article className="collect" data-role={p.role} data-initials={p.name.split(" ").map(w=>w[0]).slice(0,2).join("")}>
  {portrait(p)&&!failed?<img loading="lazy" referrerPolicy="no-referrer" src={portrait(p)} alt="" onLoad={e=>e.currentTarget.classList.add("loaded")} onError={()=>fail(true)}/>:<div className="monogram">{p.name.split(' ').map(w=>w[0]).slice(0,2)}</div>}
- <strong>{p.name}</strong><small>{[p.role,p.nationality].filter(Boolean).join(' · ')}</small>
- <b>₹{p.base} L {p.points!=null && ' · '+p.points+' pts'}</b>
+ <strong>{p.name}</strong><small>{[p.franchise,p.role,p.nationality].filter(Boolean).join(' · ')}</small>
+ <b>{'\u20b9' + p.base + ' L'} {p.points!=null && ' · '+p.points+' pts'}</b>
  </article>
 }
 function Counter({value}:{value:number}){
@@ -36,6 +38,7 @@ function Counter({value}:{value:number}){
 export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)=>void,profile?:string,children:ReactNode,invite:boolean}){
  const [data,set]=useState<Feed|null>()
  const [all,expand]=useState(false)
+ const [teamFilter,setTeamFilter]=useState('')
  const [query,search]=useState('')
  const [active,select]=useState('home')
  const [menu,toggle]=useState(false)
@@ -70,13 +73,15 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
  }
  return ()=>{live=false;dispose?.();observer.disconnect()}
  },[])
+
  const stars=data?.players.filter(portrait).sort((a,b)=>Number(portrait(b).includes("wisden.com"))-Number(portrait(a).includes("wisden.com")))??[]
- const nav=Object.entries(links).map(([id,title])=><a key={id} href={'#'+id} aria-current={active===id?'location':undefined} onClick={e=>{e.preventDefault();document.getElementById(id)?.scrollIntoView();toggle(false)}}>{title}</a>)
- const logo=<strong className="brand">CRIC<span>VERSE</span><em>IPL AUCTION</em></strong>
+ const nav=Object.entries(links).map(([id,title])=><OriginButton as="a" key={id} href={'#'+id} aria-current={active===id?'location':undefined} onClick={e=>{e.preventDefault();document.getElementById(id)?.scrollIntoView();toggle(false)}}>{title}</OriginButton>)
+ const logo=<img className="cv-anniversary" src="/ipl-20.svg" alt="20 with a cricket batter"/>
  return <main className="cinema royal"><div className="showcase">
  <div className="bar">{logo}<nav className={menu?'opened':''}>{nav}</nav>
- {profile?<button onClick={()=>go('dashboard')}>My Teams</button>:<><button className="plain" onClick={()=>go('login')}>Login</button><button className="launch" onClick={()=>go('register')}>Sign up →</button></>}
- <button className="hamb" aria-label="Navigation" aria-expanded={menu} onClick={()=>toggle(!menu)}>☰</button></div>
+ {profile?<OriginButton onClick={()=>go('dashboard')}>My Teams</OriginButton>:<><OriginButton className="plain" onClick={()=>go('login')}>Login</OriginButton><OriginButton className="launch" onClick={()=>go('register')}>Sign up →</OriginButton></>}
+ <ThemeToggle/>
+ <OriginButton className="hamb" aria-label="Navigation" aria-expanded={menu} onClick={()=>toggle(!menu)}>☰</OriginButton></div>
  <div id="home" onPointerMove={e=>{
    if(e.pointerType!=='mouse'||matchMedia('(prefers-reduced-motion: reduce)').matches)return
    const box=e.currentTarget.getBoundingClientRect()
@@ -94,27 +99,31 @@ export function Landing({onStart,profile,children,invite}:{onStart:(mode:string)
    <small>CRICKET · MULTIPLAYER</small>
    <h1>IPL<br/><span>Auction</span></h1>
    <strong>Own the franchise.</strong><p>Bid against friends and build your dream cricket squad.</p>
-   <button className="launch" onClick={()=>go('create')}>Play now　→</button>
+   <OriginButton className="launch" onClick={()=>go('create')}>Play now　→</OriginButton>
    <div className="figures">{Object.entries({'Players':data?.players.length,'Teams':franchises.length,'Live rooms':data?.live}).map(([label,n])=>n!=null&&<div key={label}><Counter value={n}/>{label}</div>)}</div>
  </div>
- <button className="pool-link" onClick={()=>document.getElementById('players')?.scrollIntoView()}>
- {stars.slice(0,3).map(p=><img key={p.id} src={portrait(p)} alt="" onError={e=>e.currentTarget.hidden=true}/>)}<span>Explore players　↗</span></button>
+ <OriginButton className="pool-link" onClick={()=>document.getElementById('players')?.scrollIntoView()}>
+ {stars.slice(0,3).map(p=><img key={p.id} src={portrait(p)} alt="" onError={e=>e.currentTarget.hidden=true}/>)}<span>Explore players　↗</span></OriginButton>
  <div className="poster"><CricketScene/>
  <canvas ref={ball} width="96" height="96" aria-hidden="true"/></div>
  <aside className="rail">
- {['Create Room','Join Room'].map((title,i)=><button className="tile" key={title} onClick={()=>go(i?'join':'create-only')}>
+ {['Create Room','Join Room'].map((title,i)=><button type="button" className="tile" key={title} onClick={()=>go(i?'join':'create-only')}>
  <img src={i?'/join-room.png':'/create-room.png'} alt=""/><span><strong>{title}</strong>{i?'Enter with a code':'Host a private auction'}</span><b>↗</b></button>)}
 
  </aside></div></div>
  <JerseyRail/>
  <section id="players"><small>IPL auction pool</small><h2>The stars are up for auction</h2>
- {data?<><button onClick={()=>expand(!all)}>{all?'Show all players':'Search players'}</button> {all&&<input aria-label="Find player" placeholder="Find player" value={query} onChange={e=>search(e.target.value)}/>}
- {all ? <PhotoGallery key={query.trim().toLowerCase()}>
-   {data.players.filter(p=>p.name.toLowerCase().includes(query.trim().toLowerCase())).map(p=><Card key={p.id} p={p}/>)}
- </PhotoGallery> : <PhotoGallery key="pool">{[...stars,...data.players.filter(p=>!portrait(p))].map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>}</>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <button onClick={()=>{set(undefined);fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))}}>Retry</button></p>}</section>
+ {data?<><OriginButton onClick={()=>{expand(!all);setTeamFilter('');search('')}}>{all?'Show all players':'Search players'}</OriginButton> {all&&<input aria-label="Find player" placeholder="Find player" value={query} onChange={e=>search(e.target.value)}/>}
+ {all && <select aria-label="IPL 2027 squad" value={teamFilter} onChange={e=>setTeamFilter(e.target.value)}>
+   <option value="">All players ({data.players.length})</option>
+   {franchises.map(team=><option key={team} value={team}>{team} ({data.players.filter(p=>p.franchise===team).length})</option>)}
+ </select>}
+ {all ? <PhotoGallery key={teamFilter+':'+query.trim().toLowerCase()}>
+   {data.players.filter(p=>(!teamFilter||p.franchise===teamFilter)&&p.name.toLowerCase().includes(query.trim().toLowerCase())).map(p=><Card key={p.id} p={p}/>)}
+ </PhotoGallery> : <PhotoGallery key="pool">{[...stars,...data.players.filter(p=>!portrait(p))].map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>}</>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <OriginButton onClick={()=>{set(undefined);fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))}}>Retry</OriginButton></p>}</section>
  <AuctionGuide/>
- <footer>{logo}<nav>{nav}</nav><p>© {new Date().getFullYear()} CRICVERSE · Unofficial multiplayer cricket auction simulation. No IPL affiliation.</p></footer>
- {invite && <div className="cv-overlay" onKeyDown={e=>{if(e.key==="Escape")closeAccount()}}><div role="dialog" aria-modal="true" className="account-ice cv-window" ref={dialog} aria-label="Account"><canvas ref={ice} aria-hidden="true"/><button aria-label="Close" onClick={closeAccount}>×</button>{children}</div></div>}
+ <footer>{logo}<nav>{nav}</nav><p>© {new Date().getFullYear()} Unofficial multiplayer cricket auction simulation. No IPL affiliation.</p></footer>
+ {invite && <div className="cv-overlay" onKeyDown={e=>{if(e.key==="Escape")closeAccount()}}><div role="dialog" aria-modal="true" className="account-ice cv-window" ref={dialog} aria-label="Account"><canvas ref={ice} aria-hidden="true"/><OriginButton aria-label="Close" onClick={closeAccount}>×</OriginButton>{logo}{children}</div></div>}
  </main>
 }
 

@@ -1,3 +1,4 @@
+import { OriginButton } from './components/ui/origin-button'
 import { useRef, useEffect, useState, useLayoutEffect, type ReactNode } from 'react'
 
 import './points-wallet.css'
@@ -78,11 +79,11 @@ export function PointsWallet({selected,choose,children}:{
       <div className="wallet-body">
         <div className="wallet-back"/>
         {(['points','rules'] as const).map(key=>
-          <button key={key} type="button" className="guide-choice" data-choice={key}
+          <OriginButton key={key} type="button" className="guide-choice" data-choice={key}
             aria-haspopup="dialog" aria-expanded={selected===key} aria-controls="guide-detail"
             onClick={event=>{origin.current=event.currentTarget;choose(key)}}>
             {key==='points'?'Fantasy Points':'Auction Rules'}
-          </button>)}
+          </OriginButton>)}
         <div className="wallet-face" aria-hidden="true"><canvas ref={ball} width="96" height="96"/></div>
         <div className="wallet-band"/>
       </div>
@@ -93,7 +94,7 @@ export function PointsWallet({selected,choose,children}:{
 
     onClick={e=>{if(e.target===e.currentTarget)void close()}}>
     <div className="rule-columns">
-      <button type="button" className="return-card" aria-label="Return card to wallet" onClick={close}>×</button>
+      <OriginButton type="button" className="return-card" aria-label="Return card to wallet" onClick={close}>×</OriginButton>
       {children}
     </div>
   </div></div>}</>

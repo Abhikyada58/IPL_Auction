@@ -2,7 +2,7 @@ create table if not exists public.auction_players (
   id text primary key,
   name text not null,
   role text not null,
-  base integer not null check (base > 0),
+  base integer not null check (base >= 0),
   pool_order integer not null unique
 );
 create table if not exists public.auction_rooms (

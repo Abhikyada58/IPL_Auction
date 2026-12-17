@@ -1,3 +1,4 @@
+import { OriginButton } from './components/ui/origin-button'
 import { PointsWallet, type GuideChoice } from './points-wallet'
 import { useEffect, useState } from 'react'
 import { bidIncrements } from './auction'
@@ -40,7 +41,7 @@ export function AuctionGuide(){
       {selected==='points' && <article>
         <h3>Fantasy points</h3>
         {rules === undefined ? <p role="status">Loading scoring rules…</p> :
-          rules === null ? <p role="alert">Scoring rules unavailable. <button onClick={()=>retry(n=>n+1)}>Retry</button></p> :
+          rules === null ? <p role="alert">Scoring rules unavailable. <OriginButton onClick={()=>retry(n=>n+1)}>Retry</OriginButton></p> :
           !rules.length ? <p>No scoring rules have been set yet.</p> :
           <table aria-label="Fantasy points per action">
             <thead><tr><th scope="col">Performance</th><th scope="col">Points per action</th></tr></thead>

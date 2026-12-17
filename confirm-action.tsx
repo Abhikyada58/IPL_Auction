@@ -1,3 +1,4 @@
+import { OriginButton } from './components/ui/origin-button'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -12,7 +13,7 @@ export function Toast({message, dismiss, error=false}: {error?:boolean; message:
     const timer = setTimeout(() => close.current(), 4000)
     return () => clearTimeout(timer)
   }, [message])
-  return <aside className="team-toast" role={error?"alert":"status"}>{message}<button onClick={dismiss} aria-label="Dismiss">×</button></aside>
+  return <aside className="team-toast" role={error?"alert":"status"}>{message}<OriginButton onClick={dismiss} aria-label="Dismiss">×</OriginButton></aside>
 }
 
 export function Modal({title, children, close, busy=false}: {
@@ -38,7 +39,7 @@ export function Modal({title, children, close, busy=false}: {
     }
   }}>
     <div ref={panel} className="room-dialog cv-modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
-      <div className="room-heading"><h2>{title}</h2><button aria-label="Close" disabled={busy} onClick={close}>×</button></div>
+      <div className="room-heading"><h2>{title}</h2><OriginButton aria-label="Close" disabled={busy} onClick={close}>×</OriginButton></div>
       {children}
     </div>
   </div>,document.body)
@@ -49,8 +50,8 @@ export function ConfirmationModal({label,message,disabled,onConfirm,close}:{
 }) {
   return <Modal title={label} close={close} busy={disabled}>
     <p>{message}</p><div className="controls">
-      <button type="button" disabled={disabled} onClick={close}>Cancel</button>
-      <button className="cv-danger" type="button" disabled={disabled} onClick={()=>{close();onConfirm()}}>{label}</button>
+      <OriginButton type="button" disabled={disabled} onClick={close}>Cancel</OriginButton>
+      <OriginButton className="cv-danger" type="button" disabled={disabled} onClick={()=>{close();onConfirm()}}>{label}</OriginButton>
     </div>
   </Modal>
 }
@@ -60,7 +61,7 @@ export function ConfirmAction({label,message,disabled,onConfirm}:{
 }) {
   const [show,setShow]=useState(false)
   return <>
-    <button type="button" className="exit-room" disabled={disabled} onClick={()=>message ? setShow(true) : onConfirm()}>{label}</button>
+    <OriginButton type="button" className="exit-room" disabled={disabled} onClick={()=>message ? setShow(true) : onConfirm()}>{label}</OriginButton>
     {show && message && <ConfirmationModal {...{label,message,disabled,onConfirm}} close={()=>setShow(false)}/>}
   </>
 }

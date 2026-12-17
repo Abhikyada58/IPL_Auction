@@ -1,11 +1,17 @@
 .cv-header,.cv-header nav,.cv-heading,.cv-row,.cv-title,.cv-card footer,.team-toast,.loading-line {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .cv-header,.cv-heading,.cv-row{justify-content:space-between}
 .cv-header nav a,.cv-card a,.cv-header .wordmark{color:inherit;text-decoration:none;font-weight:750}
-.cv-header nav a[aria-current],.cv-card a:not(.cv-action):hover{box-shadow:0 3px var(--accent)}
+.cv-header nav a[aria-current],.cv-title a:hover{box-shadow:0 3px var(--accent)}
 .cv-header .wordmark span{border-bottom:4px solid var(--accent)}
 .cv-heading{margin:18px 0 24px}
 .cv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:22px}
 .cv-card{display:flex;flex-direction:column;gap:20px;min-width:0;background:white;padding:clamp(18px,2vw,26px);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);overflow-wrap:anywhere}
+.cv-grid > .cv-card {margin:0}
+.cv-card a.cv-action {color:#141414}
+.cv-card footer a {display:inline-flex;align-items:center;min-height:42px}
+.cv-card footer .cv-details {padding:8px;border-radius:10px}
+.cv-card footer .exit-room {min-height:42px}
+.cv-card footer {gap:8px}
 .cv-grid:has(>:only-child){max-width:620px}
 .cv-status,.cv-row small{font-weight:750;font-size:.78rem;letter-spacing:.02em}
 .cv-row small{color:var(--secondary)}

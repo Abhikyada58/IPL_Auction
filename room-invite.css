@@ -1,0 +1,32 @@
+﻿.cv-anniversary {display:block;width:clamp(52px,5.37vw,66px);height:auto;max-width:100%}
+.cv-header .wordmark {transform:none}
+.cinema .bar .cv-anniversary {margin-right:auto;min-width:0;max-width:40vw}
+.cinema .account-ice .cv-anniversary {width:67px;margin:0 auto 14px;position:relative;max-width:70%}
+.cv-overlay:has(.invite-celebration) {background:#020a20a6}
+.cv-overlay .cv-modal:has(.invite-celebration) {
+  position:relative;width:min(460px,calc(100vw - 28px));max-height:90dvh;
+  background:radial-gradient(ellipse at top,#153a60a6,transparent 60%),#06142eee;
+  border:1px solid #ecc775bb;box-shadow:0 0 36px #ddb4612b,0 30px 80px #02091980;
+  color:#f7fbff;text-align:center;padding:clamp(16px,5vw,32px);border-radius:24px;
+  backdrop-filter:blur(24px);
+}
+.cv-modal:has(.invite-celebration) .room-heading {display:block;margin:68px 0 6px}
+.cv-modal:has(.invite-celebration) h2 {font-size:clamp(20px,5vw,26px);color:#ffdf91}
+.cv-modal:has(.invite-celebration) .room-heading button {position:absolute;right:10px;top:10px;background:#ffffff10;color:white;border-color:#ffffff30;z-index:1}
+.invite-celebration {position:absolute;top:0;left:0;width:100%;height:145px;overflow:hidden;pointer-events:none}
+.invite-celebration svg {margin-top:20px;border-radius:50%;color:#5affbf;background:#16d99724;border:1px solid #54eab3;box-shadow:0 0 26px #1bdd9036}
+.invite-celebration i {position:absolute;top:-10px;width:5px;height:10px;background:#ffcf67;animation:invite-fall 1.35s ease-out both}
+.invite-celebration i:nth-child(3n) {background:#6bbaff}
+.invite-celebration i:nth-child(3n+1) {background:#58edb5}
+@keyframes invite-fall {to {transform:translate(10px,150px) rotate(410deg);opacity:0}}
+.invite-celebration + p {color:#c3d2ea;margin:0 0 24px;font-size:14px}
+.invite-field {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;text-align:left;margin:16px 0}
+.invite-field label {grid-column:1/-1;color:#b5c8e5;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.invite-field input {width:100%;min-width:0;background:#020c2280;color:#edf5ff;border:1px solid #ffffff30;font-size:14px;padding:10px;height:48px}
+#invite-code {font:bold clamp(20px,5.5vw,28px) monospace;letter-spacing:.08em;color:#ffdb82}
+.invite-field button {background:#f6c75617;border:1px solid #ffce6180;color:#ffe399;font-size:13px;padding:0 12px;height:48px}
+.cv-modal .invite-share {width:100%;margin-top:6px;background:linear-gradient(120deg,#1666ec,#234ace);color:white;border:1px solid #6099ff;box-shadow:0 6px 22px #105af54a}
+.cv-modal:has(.invite-celebration) .team-toast {position:static;margin-top:12px;background:#123558;color:white;flex-wrap:nowrap;text-align:left;font-size:14px}
+@media(prefers-reduced-motion:reduce) {
+  .invite-celebration i,.cv-overlay .cv-modal:has(.invite-celebration) {animation:none}
+}
