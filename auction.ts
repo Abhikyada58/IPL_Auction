@@ -9,6 +9,7 @@ export type Player = {
 export type Member = { name: string; teamName?: string; team?: Franchise; ready: boolean; exited?: boolean }
 export type Purchase = Player & { price: number }
 export type Room = {
+  liveMatch?: {id:string; home:Franchise; away:Franchise; day:string}
   code: string; name: string; host: string; creator?: string; limit: number; capacity: number; budget: number;
   members: Record<string, Member>;
   teams: Partial<Record<Franchise, { captain: string; purse: number; squad: Purchase[] }>>;

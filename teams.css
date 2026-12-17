@@ -40,3 +40,12 @@
 .cv-modal .cv-danger{background:var(--negative);color:white}
 body:has(.cv-overlay){overflow:hidden}
 @media(max-width:620px){.cv-header nav{gap:10px;font-size:.88rem}.cv-heading{gap:4px}.cv-heading .controls{width:100%}.cv-heading button{flex:1}.cv-card footer{gap:10px}.cv-title h2{font-size:1.2rem}}
+
+.cv-card .room-ranks {margin:0;padding:0}
+.cv-card .room-ranks li {display:block;padding:0}
+.cv-card .room-ranks li button:hover {background:#8882}
+.cv-card .room-ranks li button:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
+.cv-card .room-ranks li button {width:100%;font:inherit;color:inherit;text-align:left;background:none;box-shadow:none;border:0;border-radius:10px;cursor:pointer;display:grid;grid-template-columns:3ch minmax(0,1fr) auto;align-items:center;padding:12px 10px;font-variant-numeric:tabular-nums}
+.cv-card .room-ranks li[data-own=true] {background:var(--soft-gold);color:#191919;border-radius:10px;font-weight:800}
+.cv-card .room-ranks li:last-child {border-bottom:0}
+

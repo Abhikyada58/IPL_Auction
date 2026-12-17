@@ -293,3 +293,22 @@
 #rules td[data-negative=true]{color:var(--negative)}
 #rules p{font-size:14px;margin-bottom:0}
 @media(max-width:800px){.rule-columns{grid-template-columns:minmax(0,1fr)}}
+
+.royal .rail .live-auction {
+  grid-column:1/-1;display:flex;align-items:center;gap:12px;
+  width:100%;padding:14px 16px;text-align:left;white-space:normal;
+  color:var(--ink);background:var(--paper);border:1px solid var(--line);
+  border-radius:16px;box-shadow:var(--shadow);cursor:pointer
+}
+.live-auction svg {color:#e83d40;flex:none}
+.live-auction span {font-size:12px;line-height:1.4;font-weight:500}
+.live-auction strong {display:block;font-size:clamp(15px,1.3vw,22px);font-weight:800}
+.live-auction b {margin-left:auto;display:grid;place-items:center;flex:none;width:30px;height:30px;background:#ffda18;color:#171717;border-radius:50%;font-size:17px}
+.royal .rail .live-auction:hover {border-color:#efbd00}
+@media(min-width:761px) and (max-width:1100px){
+  .royal .rail .live-auction {padding:10px;gap:6px}
+  .live-auction svg {display:none}
+}
+@media(max-width:760px){
+  .royal .rail .live-auction {padding:10px 12px;gap:10px}
+}

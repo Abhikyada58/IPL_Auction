@@ -9,7 +9,7 @@ import {franchises,type Player} from './auction'
 import './landing.css'
 
 type Star = Player & {points:number|null}
-type Feed = {players:Star[],completed:number,live:number}
+type Feed = {players:Star[],completed:number,live:number,openMatches:number}
 const links = {home:'Home',players:'Players',rules:'Rules & Points'}
 
 function portrait(p:Star){return p.photoUrl && !/default|placeholder/i.test(p.photoUrl) ? p.photoUrl : ''}
@@ -62,7 +62,13 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
  },[invite])
  function go(mode:string){toggle(false);onStart(mode)}
  useEffect(()=>{
- fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))
+ const refresh = () => {
+   if (document.hidden) return
+   fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))
+ }
+ refresh()
+ const timer = window.setInterval(refresh, 60000)
+ document.addEventListener('visibilitychange',refresh)
  const observer=new IntersectionObserver(entries=>entries.forEach(e=>{
  if(e.isIntersecting){e.target.classList.add('shown');if(e.target.id)select(e.target.id)}
  }),{rootMargin:'0px 0px -15%'})
@@ -71,7 +77,7 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
  if(matchMedia('(min-width: 960px) and (prefers-reduced-motion: no-preference)').matches&&navigator.hardwareConcurrency>=4){
  import('./ball').then(m=>{if(live&&ball.current)dispose=m.mount(ball.current)}).catch(()=>{})
  }
- return ()=>{live=false;dispose?.();observer.disconnect()}
+ return ()=>{live=false;dispose?.();observer.disconnect();clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
  },[])
 
  const topPlayers = (data?.players ?? []).slice()
@@ -113,6 +119,16 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
  {['Create Room','Join Room'].map((title,i)=><button type="button" className="tile" key={title} onClick={()=>go(i?'join':'create-only')}>
  <img src={i?'/join-room.png':'/create-room.png'} alt=""/><span><strong>{title}</strong>{i?'Enter with a code':'Host a private auction'}</span><b>↗</b></button>)}
 
+ <button type="button" className="live-auction" onClick={()=>go('live')}>
+   <svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+     <circle cx="16" cy="16" r="3" fill="currentColor"/>
+     <path d="M10 10a8.5 8.5 0 0 0 0 12m12-12a8.5 8.5 0 0 1 0 12M6 6a14 14 0 0 0 0 20M26 6a14 14 0 0 1 0 20"/>
+   </svg>
+   <span><strong>Live Match Auction</strong>
+     {data ? data.openMatches ? `${data.openMatches} open for room creation` : 'View match schedule' : data===null ? 'Live status unavailable' : 'Checking live rooms…'}
+   </span>
+   <b aria-hidden="true">↗</b>
+ </button>
  </aside></div></div>
  <JerseyRail/>
  <section id="players"><small>IPL auction pool</small><h2>{all?'All auction players':'Top 30 players by points'}</h2>

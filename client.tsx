@@ -1,3 +1,4 @@
+import { LiveMatches, type LiveMatch } from './live-matches'
 import { ThemeToggle } from './components/ui/theme-toggle'
 import { OriginButton } from './components/ui/origin-button'
 import { BrowserRouter, Link, Navigate, Route, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -50,6 +51,7 @@ function App() {
   const validCode = roomCodePattern.test(routeCode)
   const adminPage = pathname === '/admin'
   const dashboard = pathname === '/teams'
+  const livePage = pathname === '/teams/live'
   const registering = pathname === '/signup'
   const invite = new URLSearchParams(search).get('room')?.trim().toUpperCase() ?? ''
   const [revision, refreshTeams] = useState(0)
@@ -321,6 +323,10 @@ function App() {
       const { user } = await authRequest(registering ? 'register' : 'login', { email, password })
       setPassword('')
       setSession(user)
+      if (state?.choice === 'live') {
+        navigate('/teams/live', {replace:true})
+        return
+      }
       if (!invite && (state?.choice === 'create' || state?.choice === 'join')) {
         setRoomDialog(state.choice)
         navigate('/', {replace:true, state:{choice:state.choice}})
@@ -362,6 +368,7 @@ function App() {
   }
 
 
+  const [fixture,setFixture]=useState<LiveMatch>()
   const [roomDialog, setRoomDialog] = useState<'create'|'join'|null>(()=>pathname==='/' && (state?.choice==='join'||state?.choice==='create') ? state.choice : null)
   function enterRoom(snapshot: RoomSnapshot) {
     open(snapshot)
@@ -374,6 +381,7 @@ function App() {
           const data = new FormData(e.currentTarget)
           void run(async () => {
             const snapshot = await send<RoomSnapshot>('create', {
+              liveMatchId: livePage ? fixture?.id : undefined,
               manager: name, teamName: String(data.get('teamName') ?? '').trim() || undefined, name: data.get('roomName'), limit: Number(data.get('limit')),
               squadLimit: Number(data.get('squadLimit')), budget: Number(data.get('budget')),
               bidSeconds: Number(data.get('bidSeconds'))
@@ -384,7 +392,7 @@ function App() {
           {managerField}
           <label>Team name<input name="teamName" type="text" placeholder="Enter your team name" minLength={2} maxLength={32}/></label>
           <Rules rules={rules}/>
-          <label>Room name<input name="roomName" minLength={2} maxLength={32} required/></label>
+          <label>Room name<input defaultValue={livePage && fixture ? fixture.home+" vs "+fixture.away : undefined} name="roomName" minLength={2} maxLength={32} required/></label>
           <label>Teams<input name="limit" type="number" min={2} max={10} defaultValue={2} required/></label>
           <label>Players per team<input name="squadLimit" type="number" min={squadSize.min} max={squadSize.max} defaultValue={squadSize.default} required/></label>
           <label>Starting purse in lakh<input name="budget" type="number" min={100} max={100000} defaultValue={12000} required/></label>
@@ -396,7 +404,7 @@ function App() {
           e.preventDefault()
           if (!roomCodePattern.test(code)) return setError(invalidCodeMessage)
           const teamName = String(new FormData(e.currentTarget).get('teamName') ?? '').trim() || undefined
-          void run(async () => enterRoom(await send<RoomSnapshot>('action', { type: 'join', code, name, teamName })))
+          void run(async () => enterRoom(await send<RoomSnapshot>('action', { type: 'join', code, name, teamName, liveMatchId: livePage ? fixture?.id : undefined })))
         }}>
           {managerField}
           <label>Team name<input name="teamName" type="text" placeholder="Enter your team name" minLength={2} maxLength={32}/></label>
@@ -427,7 +435,7 @@ function App() {
   },[dashboard,session?.id,ready,revision])
 
   useEffect(()=>{
-    if(!dashboard && pathname!=="/") setRoomDialog(null)
+    if(!dashboard && !livePage && pathname!=="/") setRoomDialog(null)
     else if(dashboard && invite && session && ready){
       const existing=saved?.find(item=>item.code===invite)
       if(!saved)return
@@ -486,12 +494,13 @@ function App() {
     const squad=team && item.teams[team]
     const exited=manager?.exited && isLiveAuction(item)
     const complete=item.phase==='complete'
+    const rankings=complete && !detail && !!manager
     const status=complete?'Auction complete':item.phase==='waiting'?'Waiting lobby':exited?'Exited':'Live auction'
     const path='/teams/'+item.code
     return <article key={item.code} className="cv-card">
-      <div className="cv-row"><span className="cv-status" data-live={!exited && isLiveAuction(item)}>{status}</span><small>Room {item.code}</small></div>
-      <div className="cv-title">{team ? <TeamBadge team={team} name={manager?.teamName}/> : manager?.teamName}<h2>{detail?item.name:<Link to={path}>{item.name}</Link>}</h2></div>
-      {squad ? <>
+      <div className="cv-row"><span className="cv-status" data-live={!exited && isLiveAuction(item)}>{status}</span><small>{item.liveMatch && item.liveMatch.home+" vs "+item.liveMatch.away+" · "}Room {item.code}</small></div>
+      <div className="cv-title">{!rankings && (team ? <TeamBadge team={team} name={manager?.teamName}/> : manager?.teamName)}<h2>{detail?item.name:<Link to={path}>{item.name}</Link>}</h2></div>
+      {rankings ? <RoomStandings teams={item.teams} compact complete code={item.code} revision={fantasyRevision} myTeam={team}/> : squad ? <>
         <div className="cv-stats"><div>Remaining purse<strong>{money(squad.purse)}</strong></div>
         <div>Players<strong>{squad.squad.length}{item.squadLimit && ' / '+item.squadLimit}</strong></div></div>
         {squad.squad.length>0 && <ul>{squad.squad.map(p=><li key={p.id}><span>{p.name}</span><b>{money(p.price)}</b></li>)}</ul>}
@@ -508,7 +517,7 @@ function App() {
     </article>
   }
 
-  const roomModal = roomDialog && <Modal title={roomDialog==='create'?'Create Room':'Join Room'} busy={pending} close={()=>{
+  const roomModal = roomDialog && <Modal title={livePage && fixture ? (roomDialog==='join'?'Join Room · ':'')+fixture.home+' vs '+fixture.away : roomDialog==='create'?'Create Room':'Join Room'} busy={pending} close={()=>{
         setRoomDialog(null)
         setError('')
         if (dashboard || state?.choice) navigate('/', {replace:true})
@@ -517,11 +526,33 @@ function App() {
         {roomDialog==='create'?createForm:joinForm}
       </Modal>
   if(loading)return <LoadingIndicator>Restoring session…</LoadingIndicator>
+  if (livePage) {
+    return <main className="live-directory">
+      <header className="masthead cv-header">
+        <Link className="wordmark" to="/"><img className="cv-anniversary" src="/ipl-20.svg" alt="IPL Auction home"/></Link>
+        <nav><OriginButton as="link" to="/">Home</OriginButton>
+          {session ? <OriginButton as="link" to="/teams">My Teams</OriginButton> :
+            <OriginButton onClick={()=>navigate('/login',{state:{choice:'live'}})}>Sign in</OriginButton>}
+          <ThemeToggle/>
+        </nav>
+      </header>
+      <h1>Live Match Auction</h1>
+      <LiveMatches revision={fantasyRevision} onRoom={(match,action)=>{
+        if(!session){navigate('/login',{state:{choice:'live'}});return}
+        setError('')
+        setFixture(match)
+        setCode('')
+        setRoomDialog(action)
+      }}/>
+      {session && fixture && roomModal}
+    </main>
+  }
   if(!session || (pathname==='/' && !invite)){
     if(!['/','/login','/signup'].includes(pathname) || (pathname==='/' && invite))
       return <Navigate to={'/login'+search} replace/>
     return <><Landing profile={session ? name || 'Manager' : undefined} invite={pathname!=='/'} pending={pending} onStart={mode=>{
       setError('')
+      if(mode==='live'){navigate('/teams/live');return}
       if(mode==='logout'){
         logout()
         return
@@ -584,8 +615,8 @@ function App() {
     : !validCode ? <p role="alert">Invalid room link. <Link to="/teams">Return to My Teams</Link></p>
     : !room || !current ? <LoadingIndicator>Restoring room…</LoadingIndicator>
     : !auctionPage && !scoreboard ? <section><h1>Room details</h1>{teamCard(room,true)}</section>
-    : scoreboard ? <section><h1>{room.name}</h1><Link to={'/teams/'+room.code}>Room details</Link>
-      {member ? <RoomStandings key={room.code} code={room.code} complete={room.phase==='complete'} revision={fantasyRevision+squadRevision} myTeam={member.team}/> : <p>Scoreboards are for room members.</p>}
+    : scoreboard ? <section><h1>{room.name}</h1>
+      {member ? <RoomStandings teams={room.teams} key={room.code} code={room.code} complete={room.phase==='complete'} revision={fantasyRevision+squadRevision} myTeam={member.team}/> : <p>Scoreboards are for room members.</p>}
     </section>
     : <>
       <header className="masthead roomline auction-room-header">
@@ -602,6 +633,7 @@ function App() {
         </div>
       </header>
       {room.phase === 'waiting' && <AuctionGallery />}
+      {room.liveMatch && <p className="eyebrow">Player pool · {room.liveMatch.home} and {room.liveMatch.away} only</p>}
       <Rules rules={rules}/>
       {room.phase === 'waiting' ? <section className="panel lobby">
         <ul className="roster">{Object.entries(room.members).map(([id, m]) => <li key={id}>
@@ -665,12 +697,12 @@ function App() {
           </details>)}
         </section>
       </div>}
-      {member && <RoomStandings key={room.code} code={room.code} complete={room.phase === 'complete'} revision={fantasyRevision + squadRevision + (room.phase === 'waiting' ? room.version : 0)} myTeam={member?.team}/>}
+      {member && <RoomStandings teams={room.teams} key={room.code} code={room.code} complete={room.phase === 'complete'} revision={fantasyRevision + squadRevision + (room.phase === 'waiting' ? room.version : 0)} myTeam={member?.team}/>}
     </>}
   </main>
 }
 
-const paths=['/', '/login','/signup','/admin','/teams','/teams/:teamId','/teams/:teamId/auction','/teams/:teamId/scoreboard','*']
+const paths=['/', '/login','/signup','/admin','/teams','/teams/live','/teams/:teamId','/teams/:teamId/auction','/teams/:teamId/scoreboard','*']
 createRoot(document.getElementById('root')!).render(<BrowserRouter><PageTransition>
   {paths.map(path=><Route key={path} path={path} element={<App/>}/>)}
 </PageTransition></BrowserRouter>)

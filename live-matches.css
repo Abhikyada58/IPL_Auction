@@ -1,0 +1,16 @@
+.live-fixtures {margin-top:20px;display:grid;gap:18px}
+.fixture-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px}
+.live-fixtures .fixture-card {display:grid;gap:20px;max-width:540px;background:linear-gradient(125deg,#ffc90019,transparent 60%),var(--paper)}
+.fixture-card header,.fixture-card h2 {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;font-size:14px}
+.fixture-card header strong {border-radius:20px;padding:5px 10px;background:#eee;color:#555}
+.fixture-card header strong[data-open=true] {background:#dcfce7;color:#136536}
+.fixture-card h2 {justify-content:space-evenly;font-size:20px}
+.fixture-card h2 .team-badge {font-size:20px;padding:10px 15px}
+.fixture-card h2 small {font-size:14px;opacity:.65}
+.live-fixtures .fixture-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.fixture-form :is(h2,button,p) {grid-column:1/-1;margin:0}
+.fixture-form label {display:grid;gap:6px;min-width:0}
+.fixture-form :is(input,select) {width:100%;min-width:0}
+@media(max-width:480px){.live-fixtures .fixture-form{grid-template-columns:minmax(0,1fr)}}
+.fixture-actions {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.fixture-actions button {min-width:0;padding-inline:8px;white-space:normal}

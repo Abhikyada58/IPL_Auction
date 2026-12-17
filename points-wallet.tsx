@@ -82,7 +82,7 @@ export function PointsWallet({selected,choose,children}:{
           <button key={key} type="button" className="guide-choice" data-choice={key}
             aria-haspopup="dialog" aria-expanded={selected===key} aria-controls="guide-detail"
             onClick={event=>{origin.current=event.currentTarget;choose(key)}}>
-            <img src={key==='points'?'/guide-points.png':'/guide-rules.png'} alt=""/>
+            <img src={key==='points'?'/guide-points-auction.png':'/guide-rules.png'} alt=""/>
             {key==='points'?'Fantasy Points':'Auction Rules'}
           </button>)}
       </div>

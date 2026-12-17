@@ -5,7 +5,7 @@ html:has(#guide-detail){overflow:hidden}
   border-radius:18px;background:var(--card-color);box-shadow:0 25px 80px #17203355;
   overscroll-behavior:contain;
 }
-.cinema #guide-detail[data-guide=rules]{--card-color:#191919;--card-ink:white}
+.cinema #rules #guide-detail[data-guide]{--card-color:#ffda18;--card-ink:#191919}
 #guide-detail::backdrop{background:#141b2f55;backdrop-filter:blur(5px)}
 #guide-detail .rule-columns{position:relative;display:block}
 #rules #guide-detail article{padding:0 clamp(16px,4vw,30px) 22px;border:0;background:linear-gradient(var(--card-color) 70px,var(--paper) 70px);animation:none}
@@ -83,4 +83,4 @@ html:has(#guide-detail){overflow:hidden}
 @media(prefers-reduced-motion:reduce){
  #rules .points-wallet * {transition:none!important;animation:none!important}
 }
-.guide-choice[data-choice="points"] img {object-position:10% center}
+.guide-choice[data-choice="points"] img {object-position:center}

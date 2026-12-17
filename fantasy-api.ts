@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Router, json } from 'express'
 import type pg from 'pg'
 import { z } from 'zod'
-import type { Room } from './auction'
+import { franchises, type Room } from './auction'
 import type { Match, PlayerScore, ScoringRule, Standing } from './fantasy'
 
 type Principal = { id: string; is_admin: boolean }
@@ -27,10 +27,16 @@ const matchSchema = z.object({
   performances: z.array(z.object({
     playerId, stats: z.record(statKey, z.number().int().min(0).max(100000))
       .refine(stats => Object.keys(stats).length <= 100)
+      .refine(stats => !stats.duck || (stats.duck === 1 && stats.runs === 0))
   })).max(80).refine(rows => new Set(rows.map(row => row.playerId)).size === rows.length)
 })
 
-const scoredStat = 'coalesce((p.stats->>r.key)::numeric, 0) * r.points'
+// Compare unrounded runs/balls per match. Missing inputs and zero balls earn no penalty.
+const scoredStat = `(case r.key
+  when 'sr_under_50' then case when (p.stats->>'runs')::numeric * 2 < (p.stats->>'balls_faced')::numeric then 1 else 0 end
+  when 'sr_50_to_99' then case when (p.stats->>'runs')::numeric * 2 >= (p.stats->>'balls_faced')::numeric
+    and (p.stats->>'runs')::numeric < (p.stats->>'balls_faced')::numeric then 1 else 0 end
+  else coalesce((p.stats->>r.key)::numeric, 0) end) * r.points`
 const scoringRules = `cross join public.fantasy_scoring s
        left join lateral jsonb_to_recordset(s.rules) as r(key text, points numeric) on true`
 
@@ -54,6 +60,14 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
   api.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next() })
   api.use(json({ limit: '512kb' }))
 
+  api.get('/live-auctions', async (_req,res) => {
+    const {rows} = await db.query(`select id,home,away,match_day::text as day,
+      to_char(kickoff,'HH24:MI') as kickoff,is_open as open
+      from public.live_auctions where match_day >= (now() at time zone 'Asia/Kolkata')::date
+      order by match_day,kickoff,id`)
+    res.json(rows)
+  })
+
   async function rules() {
     const { rows } = await db.query<{ rules: ScoringRule[] }>('select rules from public.fantasy_scoring where id')
     return rows[0].rules
@@ -71,7 +85,8 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
       ) scores on scores.player_id=a.id
       where a.active order by a.name,a.id`)
     const { rows: [counts] } = await db.query(`
-      select count(*) filter(where state->>'phase'='complete' and jsonb_array_length(state->'pool')>0)::int as completed,
+      select (select count(*)::int from public.live_auctions where is_open and match_day >= (now() at time zone 'Asia/Kolkata')::date) as "openMatches",
+        count(*) filter(where state->>'phase'='complete' and jsonb_array_length(state->'pool')>0)::int as completed,
         count(*) filter(where state->>'phase' in ('bidding','sold','unsold'))::int as live
       from public.auction_rooms`)
     res.set('Cache-Control','public, max-age=30').json({ players, ...counts })
@@ -119,6 +134,32 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
     if (!user?.is_admin) { res.sendStatus(user ? 403 : 401); return }
     if (req.method !== 'GET' && !req.is('application/json')) { res.sendStatus(415); return }
     next()
+  })
+
+  api.post('/admin/live-auctions', async (req,res) => {
+    const match = z.object({
+      home:z.enum(franchises), away:z.enum(franchises), day:z.iso.date(),
+      kickoff:z.iso.time({precision:-1})
+    }).refine(m=>m.home!==m.away).parse(req.body)
+    const result = await db.query(`insert into public.live_auctions(home,away,match_day,kickoff)
+      select $1,$2,$3::date,$4::time where $3::date >= (now() at time zone 'Asia/Kolkata')::date
+      on conflict do nothing returning id`,[match.home,match.away,match.day,match.kickoff])
+    if (!result.rowCount) {
+      res.status(409).json({error:'Choose a current or future fixture that is not already listed.'})
+      return
+    }
+    changed()
+    res.status(201).json(result.rows[0])
+  })
+
+  api.put('/admin/live-auctions/:id', async (req,res) => {
+    const id = z.uuid().parse(req.params.id)
+    const {open} = z.object({open:z.boolean()}).parse(req.body)
+    const result = await db.query(`update public.live_auctions set is_open=$2
+      where id=$1 and match_day >= (now() at time zone 'Asia/Kolkata')::date`,[id,open])
+    if (!result.rowCount) { res.status(404).json({error:'Match no longer available.'}); return }
+    changed()
+    res.json({open})
   })
 
   api.get('/admin', async (_req, res) => {

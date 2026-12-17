@@ -1,5 +1,8 @@
+import { LiveMatches } from './live-matches'
 import { OriginButton } from './components/ui/origin-button'
-import { ConfirmAction } from './confirm-action'
+import type { Room } from './auction'
+import './points-field.css'
+import { ConfirmAction, Modal } from './confirm-action'
 import { useEffect, useState, type FormEvent } from 'react'
 import { TeamBadge } from './team-badge'
 import type { AdminPlayer, Match, Performance, PlayerScore, ScoringRule, Standing } from './fantasy'
@@ -25,8 +28,8 @@ export function Rules({ rules }: { rules: ScoringRule[] }) {
   </details>
 }
 
-export function RoomStandings({ code, revision, myTeam, complete = false }: {
-  code: string; revision: number; myTeam?: string; complete?: boolean
+export function RoomStandings({ teams, code, revision, myTeam, compact = false, complete = false }: {
+  teams?: Room['teams']; code: string; revision: number; myTeam?: string; compact?: boolean; complete?: boolean
 }) {
   const [result, setResult] = useState<Standing[]>()
   const [error, setError] = useState('')
@@ -38,15 +41,30 @@ export function RoomStandings({ code, revision, myTeam, complete = false }: {
     return () => { current = false }
   }, [code, revision, complete])
   const rows = result ?? []
+  const [selected, select] = useState<Standing['team']>()
+  const active = rows.find(row => row.team === selected)
+  const board = active && <Modal title={(active.teamName || active.team)+' · '+points.format(active.total)+' pts'} close={()=>select(undefined)}
+      heading={<><span className="field-team"><small>Rank #{active.rank} · {active.players.length} players</small>{active.teamName || active.team}</span>
+        <span className="field-total"><small>PTS</small>{points.format(active.total)}</span></>}>
+      <PointsField row={active} teams={teams}/>
+    </Modal>
+  if (compact) {
+    if (error) return <p role="alert">{error}</p>
+    if (!result) return <p role="status">Loading team points…</p>
+    if (!rows.length) return <p>No teams participated.</p>
+    return <><ol className="room-ranks" aria-label="Team rankings">
+      {rows.map(row => <li key={row.team} data-own={row.team === myTeam}>
+        <button type="button" aria-haspopup="dialog" onClick={()=>select(row.team)}>
+          <b>#{row.rank}</b><span>{row.teamName || row.team}</span><b>{row.total} pts</b>
+        </button>
+      </li>)}
+    </ol>{board}</>
+  }
   if (complete) return <section className="final-scoreboard">
-    <header className="panel final-scoreboard-heading">
-      <p className="eyebrow">Auction complete</p>
-      <h2>Team Scoreboard</h2>
-      <p>Rankings update as match scores are published.</p>
-    </header>
     {error && <p className="message" role="alert">{error}</p>}
     {!result && !error && <p role="status">Loading team scores…</p>}
-    {result && <FinalScores rows={rows} myTeam={myTeam}/>}
+    {result && <FinalScores select={select} rows={rows} myTeam={myTeam}/>}
+    {board}
   </section>
   return <section className="panel fantasy-standings">
     <h2>Room Leaderboard</h2>
@@ -90,7 +108,36 @@ function ScoreCounter({total}:{total:number}) {
   return <strong>{points.format(value)} pts</strong>
 }
 
-function FinalScores({ rows, myTeam }: { rows: Standing[]; myTeam?: string }) {
+const fieldPoints = new Intl.NumberFormat(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 2})
+
+function PointsField({row, teams}: {row: Standing; teams?: Room['teams']}) {
+  const squad = teams?.[row.team]?.squad ?? []
+  const groups = new Map(['Wicketkeepers','Batters','All-rounders','Bowlers'].map(label => [label, [] as React.ReactNode[]]))
+  for (const player of row.players) {
+    const info = squad.find(p => p.id === player.id)
+    const role = info?.role || 'Players'
+    const label = role === 'Players' ? role : role + 's'
+    if (!groups.has(label)) groups.set(label, [])
+    const names = player.name.trim().split(/\s+/)
+    const short = names.length > 1 ? names[0][0]+'. '+names.at(-1) : player.name
+    groups.get(label)!.push(<div className="field-player" data-role={role} key={player.id} title={player.name}>
+      <span className="field-photo" aria-hidden="true">
+        {info?.photoUrl && !/default|placeholder/i.test(info.photoUrl) &&
+          <img src={info.photoUrl} alt="" referrerPolicy="no-referrer" onError={e=>e.currentTarget.hidden=true}/>}
+      </span>
+      <b aria-label={player.name}>{short}</b>
+      <span className="field-score">{fieldPoints.format(player.points)} Pts</span>
+    </div>)
+  }
+  return <div className="points-field">
+    {!row.players.length && <p>No players purchased.</p>}
+    {[...groups].map(([label,players]) => players.length > 0 && <section key={label}>
+      <h3>{label === 'Wicketkeepers' ? 'Wicket-keepers' : label === 'Batters' ? 'Batsmen' : label}</h3><div>{players}</div>
+    </section>)}
+  </div>
+}
+
+function FinalScores({ rows, myTeam, select }: { rows: Standing[]; myTeam?: string; select: (team: Standing['team']) => void }) {
   if (!rows.length) return <p>No teams competed in this room.</p>
   const hasResults = rows.some(row => row.hasPublishedScores)
   const leaders = rows.filter(row => row.rank === 1)
@@ -98,12 +145,12 @@ function FinalScores({ rows, myTeam }: { rows: Standing[]; myTeam?: string }) {
   const signedPoints = (amount: number) => (amount > 0 ? '+' : '') + points.format(amount)
 
   return <>
-    {hasResults ? <div className="scoreboard-winner">
+    {hasResults && <div className="scoreboard-winner">
       <img src="/cup.webp" alt=""/>
       <div><strong>{leaders.length === 1 ? 'Auction winner' : 'Joint auction winners'}</strong>
         <div className="controls">{leaders.map(row => <TeamBadge key={row.team} team={row.team} name={row.teamName}/>)}</div></div>
       <ScoreCounter total={leaders[0].total}/>
-    </div> : <p className="panel">No published match scores for these squads yet. The winner will appear when points are available.</p>}
+    </div>}
     {hasResults && <div className="medals">{rows.filter(row => row.rank <= 3).map(row =>
       <article key={row.team} data-rank={row.rank}>
         <b>#{row.rank}</b><TeamBadge team={row.team} name={row.teamName}/><ScoreCounter total={row.total}/>
@@ -114,25 +161,15 @@ function FinalScores({ rows, myTeam }: { rows: Standing[]; myTeam?: string }) {
         <thead><tr><th scope="col">Rank</th><th scope="col">Team</th><th scope="col">Total</th>{mine && <th scope="col">vs. your team</th>}</tr></thead>
         <tbody>{rows.map(row => {
           const difference = (Math.round(row.total * 100) - Math.round((mine?.total ?? 0) * 100)) / 100
-          return <tr key={row.team} data-winner={hasResults && row.rank === 1} data-own={row.team === myTeam}>
-            <td>#{row.rank}</td><th scope="row"><TeamBadge team={row.team} name={row.teamName}/>{row.team === myTeam && <small> Your team</small>}</th>
+          return <tr key={row.team} onClick={()=>select(row.team)} data-winner={hasResults && row.rank === 1} data-own={row.team === myTeam}>
+            <td>#{row.rank}</td><th scope="row"><button type="button" className="field-open" aria-haspopup="dialog" aria-label={'View points board for '+(row.teamName || row.team)}><TeamBadge team={row.team} name={row.teamName}/></button>{row.team === myTeam && <small> Your team</small>}</th>
             <td><strong>{points.format(row.total)}</strong> pts</td>
             {mine && <td data-direction={Math.sign(difference)}>{row.team === myTeam ? '—' : signedPoints(difference) + ' pts'}</td>}
           </tr>
         })}</tbody>
       </table>
     </div>
-    <div className="scoreboard-squads">
-      {rows.map(row => <article key={row.team} className="panel scoreboard-squad" data-winner={hasResults && row.rank === 1}>
-        <h3><TeamBadge team={row.team} name={row.teamName}/> Player Scores <small>#{row.rank}</small></h3>
-        {row.players.length ? <table aria-label={row.team + ' player scores'}>
-          <thead><tr><th scope="col">Player</th><th scope="col">Points</th></tr></thead>
-          <tbody>{[...row.players].sort((a,b) => b.points - a.points || a.name.localeCompare(b.name)).map(player =>
-            <tr key={player.id}><th scope="row">{player.name}</th><td>{points.format(player.points)}</td></tr>)}</tbody>
-          <tfoot><tr><th scope="row">Team total</th><td>{points.format(row.total)}</td></tr></tfoot>
-        </table> : <p>No players purchased.</p>}
-      </article>)}
-    </div>
+
   </>
 }
 
@@ -148,7 +185,7 @@ export function AdminPanel() {
   const [rules, setRules] = useState<ScoringRule[]>([])
   const [player, setPlayer] = useState<AdminPlayer | null>(null)
   const [match, setMatch] = useState<MatchDraft>(emptyMatch)
-  const [tab, setTab] = useState<'players' | 'matches' | 'rules' | 'scores'>('players')
+  const [tab, setTab] = useState<'players' | 'matches' | 'rules' | 'scores' | 'live'>('players')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -190,6 +227,11 @@ export function AdminPanel() {
       const stats = { ...row.stats }
       if (value === '') delete stats[key]
       else stats[key] = Number(value)
+      if (key === 'runs' || key === 'dismissed') {
+        if (key === 'runs' && stats.runs === 0 && stats.dismissed == null) stats.dismissed = 1
+        if (stats.runs === 0 && stats.dismissed === 1) stats.duck = 1
+        else delete stats.duck
+      }
       return { ...row, stats }
     }) }))
   }
@@ -209,15 +251,26 @@ export function AdminPanel() {
   const updateRule = (index: number, rule: Partial<ScoringRule>) =>
     setRules(previous => previous.map((value, i) => i === index ? { ...value, ...rule } : value))
 
-  const editColumns = [...(data?.rules ?? [])]
+  const isRateRule = (key:string) => key === 'sr_under_50' || key === 'sr_50_to_99'
+  const duckRule = data?.rules.find(rule=>rule.key==='duck')
+  const editColumns = (data?.rules ?? []).filter(rule=>!isRateRule(rule.key) && rule.key !== 'duck')
+  if (data?.rules.some(rule=>isRateRule(rule.key))) {
+    if (!editColumns.some(rule=>rule.key==='runs')) editColumns.unshift({key:'runs',label:'Runs',points:0})
+    if (!editColumns.some(rule=>rule.key==='balls_faced')) {
+      editColumns.splice(editColumns.findIndex(rule=>rule.key==='runs')+1,0,{key:'balls_faced',label:'Balls faced',points:0})
+    }
+  }
   const extraKeys = new Set(match.performances.flatMap(row => Object.keys(row.stats)))
+  extraKeys.delete('duck')
+  extraKeys.delete('dismissed')
   for (const rule of editColumns) extraKeys.delete(rule.key)
-  for (const key of extraKeys) editColumns.push({ key, label: key, points: 0 })
+  for (const key of extraKeys) if (!isRateRule(key)) editColumns.push({ key, label: key, points: 0 })
   const available = data?.players.filter(item => !match.performances.some(row => row.playerId === item.id)) ?? []
 
   return <section className="fantasy-admin">
     <h1>Admin Panel</h1>
     <nav aria-label="Admin sections">
+      <OriginButton aria-pressed={tab === 'live'} onClick={() => setTab('live')}>Add Live Match</OriginButton>
       <OriginButton aria-pressed={tab === 'players'} onClick={() => setTab('players')}>Auction players</OriginButton>
       <OriginButton aria-pressed={tab === 'matches'} onClick={() => setTab('matches')}>Match performance</OriginButton>
       <OriginButton aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Player scores</OriginButton>
@@ -234,6 +287,7 @@ export function AdminPanel() {
         <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
     </dl>}
 
+    {tab === 'live' && <LiveMatches admin/>}
     {data && tab === 'players' && <div className={player ? 'grid admin-grid' : 'admin-grid'}>
       <div className="panel admin-list">
         <h2>Player pool</h2>
@@ -278,7 +332,7 @@ export function AdminPanel() {
       <h2>Scoring rules</h2>
       <p>Use a unique stat key, a display name and points per unit. Changes apply to all published match stats. Keep a stat key the same when renaming its display label to retain its existing data.</p>
       {rules.map((rule, i) => <div className="admin-rule" key={i}>
-        <label>Stat key<input required pattern="[a-z][a-z0-9_]{0,31}" value={rule.key} onChange={e => updateRule(i, { key: e.target.value })}/></label>
+        <label>Stat key<input required readOnly={isRateRule(rule.key)} pattern="[a-z][a-z0-9_]{0,31}" value={rule.key} onChange={e => updateRule(i, { key: e.target.value })}/></label>
         <label>Display name<input required maxLength={50} value={rule.label} onChange={e => updateRule(i, { label: e.target.value })}/></label>
         <label>Points per unit<input required type="number" step=".01" min={-100000} max={100000} value={Number.isNaN(rule.points) ? '' : rule.points}
           onChange={e => updateRule(i, { points: e.target.valueAsNumber })}/></label>
@@ -308,11 +362,22 @@ export function AdminPanel() {
         setMatch({ ...match, performances: [...match.performances, row] })
         setNextPlayer('')
       }}>Add performance row</OriginButton>
+      {data.rules.some(rule=>isRateRule(rule.key)) && <p>Enter runs and balls faced to calculate batting strike rate. Only one strike rate penalty applies per match.</p>}
+      {duckRule && <p>Out for 0 earns {duckRule.points} points in addition to any strike rate penalty. Choose Not out for an unbeaten zero. Leave runs blank if the player did not bat.</p>}
       {match.performances.map(row => <fieldset key={row.playerId}>
         <legend>{data.players.find(item => item.id === row.playerId)?.name ?? row.playerId}</legend>
         <div className="admin-stats">{editColumns.map(rule => <label key={rule.key}>{rule.label}
           <input type="number" min={0} max={100000} value={row.stats[rule.key] ?? ''} onChange={e => updateStats(row.playerId, rule.key, e.target.value)}/>
-        </label>)}</div>
+        </label>)}
+          <label>Batting status
+            <select value={row.stats.dismissed ?? (row.stats.runs === 0 ? Number(!!row.stats.duck) : '')}
+              onChange={e=>updateStats(row.playerId,'dismissed',e.target.value)}>
+              <option value="" disabled={row.stats.runs === 0}>Select status</option>
+              <option value="1">Out{row.stats.runs === 0 && duckRule ? ' ('+duckRule.points+' pts)' : ''}</option>
+              <option value="0">Not out</option>
+            </select>
+          </label>
+        </div>
         <OriginButton type="button" disabled={pending} onClick={() => setMatch({
           ...match, performances: match.performances.filter(item => item.playerId !== row.playerId)
         })}>Remove performance row</OriginButton>

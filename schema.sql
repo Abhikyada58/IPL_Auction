@@ -61,6 +61,19 @@ insert into public.fantasy_scoring (rules) values ('[
   {"key":"run_outs","label":"Run-outs","points":10}
 ]'::jsonb) on conflict (id) do nothing;
 
+-- Keep custom scoring rules and add the duck penalty once.
+update public.fantasy_scoring
+set rules = rules || '[{"key":"duck","label":"Duck (out for 0)","points":-5}]'::jsonb
+where id and not rules @> '[{"key":"duck"}]'::jsonb;
+
+-- Strike rate penalties are calculated per performance, not per run.
+update public.fantasy_scoring
+set rules = rules || '[{"key":"sr_under_50","label":"Batting strike rate below 50","points":-10}]'::jsonb
+where id and not rules @> '[{"key":"sr_under_50"}]'::jsonb;
+update public.fantasy_scoring
+set rules = rules || '[{"key":"sr_50_to_99","label":"Batting strike rate 50 to below 100","points":-5}]'::jsonb
+where id and not rules @> '[{"key":"sr_50_to_99"}]'::jsonb;
+
 create table if not exists public.fantasy_matches (
   id uuid primary key,
   title text not null,
@@ -86,3 +99,17 @@ alter table public.auction_players add column if not exists nationality text;
 alter table public.auction_players add column if not exists photo_url text;
 
 alter table public.auction_players add column if not exists source_data jsonb;
+
+-- Daily match auctions. Dates and kickoff times are in India Standard Time.
+create table if not exists public.live_auctions (
+  id uuid primary key default gen_random_uuid(),
+  home text not null,
+  away text not null check (away <> home),
+  match_day date not null,
+  kickoff time not null,
+  is_open boolean not null default true
+);
+create unique index if not exists live_auction_fixture on public.live_auctions
+  (match_day,least(home,away),greatest(home,away));
+alter table public.live_auctions enable row level security;
+revoke all on public.live_auctions from anon, authenticated;

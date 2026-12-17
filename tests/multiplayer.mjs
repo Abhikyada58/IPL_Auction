@@ -10,6 +10,7 @@ import {join} from 'node:path'
 import {setTimeout as sleep} from 'node:timers/promises'
 import assert from 'node:assert/strict'
 let adminSession=false
+const fixtures=new Map()
 let rejectDelete=false, deletes=0
 let delayedBid=false
 let committedAt=0
@@ -19,6 +20,18 @@ const rows=(...rows)=>({rows,rowCount:rows.length})
 async function query(sql,args=[]){
  const [code,uid,version]=args
  const room=structuredClone(rooms.get(code))
+ if(sql.includes('insert into public.live_auctions')){
+   const id=crypto.randomUUID()
+   fixtures.set(id,{id,home:code,away:uid,day:version,kickoff:args[3],open:true})
+   return rows({id})
+ }
+ if(sql.includes('update public.live_auctions')){
+   if(!fixtures.has(code))return rows()
+   fixtures.get(code).open=uid
+   return rows({})
+ }
+ if(sql.includes('from public.live_auctions') && sql.includes('for share'))return fixtures.get(code)?.open?rows(fixtures.get(code)):rows()
+ if(sql.includes('from public.live_auctions') && sql.includes('order by match_day'))return rows(...fixtures.values())
  if(sql.includes('with account as'))return rows({})
  if(sql.includes('as accounts,'))return rows({accounts:1,rooms:rooms.size,live:0,completed:0})
  if(sql.includes('select id,password_hash'))return rows({id:'qa-test',password_hash:'fixture:'+scryptSync('qa-password','fixture',64).toString('hex')})
@@ -48,7 +61,7 @@ async function query(sql,args=[]){
  if(sql.includes('as sampled'))return room && (room.members[uid]||room.phase==='bidding')?rows({sampled:new Date(),snapshot:version===room.version?null:room}):rows()
  if(sql.includes('as now'))return rows({now:new Date()})
  if(sql.includes('deadline <='))return rows(...[...rooms.values()].filter(r=>r.deadline && r.deadline<=Date.now()).map(({code})=>({code})))
- if(sql.includes('pool_order'))return rows(...[1,2,3].map(i=>({id:String(i),name:'Player '+i,base:200,role:'Batter'})))
+ if(sql.includes('pool_order'))return rows(...[1,2,3].map(i=>({id:String(i),name:'Player '+i,base:200,role:'Batter',franchise:['CSK','KKR','MI'][i-1]})))
  return rows()
 }
 let lock=Promise.resolve()
@@ -184,7 +197,68 @@ try {
   const send=(event,data)=>run('s.timeout(4000).emitWithAck('+JSON.stringify(event)+','+JSON.stringify(data)+')')
   return {cmd,run,send,browserContextId,targetId,act:data=>send('action',data)}
  }
- if(process.argv.includes('--invite')){
+ if(process.argv.includes('--live-match')){
+  const user=await browser(1)
+  const path=base+'/api/fantasy/admin/live-auctions'
+  const post=()=>fetch(path,{method:'POST',headers:{Cookie:'cricverse_session='+'1'.repeat(64),'Content-Type':'application/json'},body:'{}'})
+  assert.equal((await post()).status,403)
+  adminSession=true
+  const admin=await browser(2)
+  await admin.cmd('Page.navigate',{url:base+'/admin'})
+  await until(()=>admin.run('!!document.querySelector(".fantasy-admin nav button")'))
+  await admin.run('document.querySelector(".fantasy-admin nav button").click()')
+  await until(()=>admin.run('!!document.querySelector(".fixture-form")'))
+  await admin.run('document.querySelector(".fixture-form").requestSubmit()')
+  await until(()=>admin.run('!!document.querySelector(".fixture-card")'))
+  const id=[...fixtures.keys()][0]
+  await user.cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true})
+  await user.cmd('Page.navigate',{url:base+'/teams/live'})
+  await until(()=>user.run('!!document.querySelector(".fixture-card button")'))
+  await user.run('document.querySelector(".fixture-card button").click()')
+  await until(()=>user.run('!!document.querySelector(".cv-modal form")'))
+  await admin.run('document.querySelector(".fixture-card button").click()')
+  await until(()=>user.run('document.querySelector(".fixture-card strong")?.textContent==="Closed" && !document.querySelector(".fixture-card button")'))
+  const client=(await import('socket.io-client')).io(base,{extraHeaders:{Cookie:'cricverse_session='+'3'.repeat(64)}})
+  const make=liveMatchId=>client.timeout(3000).emitWithAck('create',{name:'Test room',manager:'Test',limit:2,budget:500,liveMatchId})
+  assert.match((await make(id)).error,/closed/)
+  assert.equal(rooms.size,0)
+  const privateRoom=(await make()).data
+  assert(privateRoom.code)
+  await until(()=>admin.run('document.querySelector(".fixture-card button").innerText.includes("Reopen")'))
+  await admin.run('document.querySelector(".fixture-card button").click()')
+  await until(()=>user.run('document.querySelectorAll(".fixture-actions button:enabled").length===2'))
+  const fixtureRoom=(await make(id)).data
+  assert.equal(fixtureRoom.liveMatch.id,id)
+  const join=liveMatchId=>client.timeout(3000).emitWithAck('action',{type:'join',name:'Test',code:fixtureRoom.code,liveMatchId})
+  assert.match((await join(crypto.randomUUID())).error,/different match/)
+  assert.equal((await join(id)).data.code,fixtureRoom.code)
+  const peer=(await import('socket.io-client')).io(base,{extraHeaders:{Cookie:'cricverse_session='+'4'.repeat(64)}})
+  const act=async(socket,action)=>{
+    const reply=await socket.timeout(3000).emitWithAck('action',{code:fixtureRoom.code,...action})
+    assert.ifError(reply.error)
+    return reply.data
+  }
+  await act(peer,{type:'join',name:'Guest',liveMatchId:id})
+  for(const socket of [client,peer]) await act(socket,{type:'ready',ready:true})
+  const started=await act(client,{type:'start'})
+  assert.deepEqual(started.pool.map(p=>p.franchise),['CSK','MI'])
+  rooms.get(fixtureRoom.code).phase='complete'
+  rooms.get(fixtureRoom.code).deadline=null
+  const code=privateRoom.code
+  await act(client,{code,type:'join',name:'Test'})
+  await act(peer,{code,type:'join',name:'Guest'})
+  for(const socket of [client,peer]) await act(socket,{code,type:'ready',ready:true})
+  const regular=await act(client,{code,type:'start'})
+  assert.deepEqual(regular.pool.map(p=>p.franchise),['CSK','KKR','MI'])
+  peer.disconnect()
+  console.log('PASS fixture pool excludes KKR from CSK vs MI')
+  await user.run('document.querySelector(".cv-modal button").click()')
+  await user.run('document.querySelector(".fixture-actions button:last-child").click()')
+  await until(()=>user.run('!!document.querySelector("#join-code")'))
+  assert(await user.run('document.documentElement.scrollWidth<=innerWidth'))
+  client.disconnect()
+  console.log('PASS admin scheduling, closure, private room independence and reopening')
+ } else if(process.argv.includes('--invite')){
   const host=await browser(1)
   const fill=(selector,value)=>`{
     const field=document.querySelector(${JSON.stringify(selector)})
@@ -197,6 +271,15 @@ try {
   await until(()=>host.run('document.querySelector(".cv-header .cv-anniversary")?.naturalWidth>0'))
   await host.run('document.querySelector(".cv-header .wordmark").click()')
   await until(()=>host.run('!!document.querySelector(".rail .tile")'))
+  await host.run('document.querySelector(".live-auction").click()')
+  await until(()=>host.run('location.pathname==="/teams/live" && !!document.querySelector(".live-directory h1")'))
+  assert(await host.run('!document.querySelector(".live-directory form, .live-directory section") && document.documentElement.scrollWidth<=innerWidth'))
+  await host.cmd('Page.reload')
+  await sleep(350)
+  await until(()=>host.run('!!document.querySelector(".live-directory h1")'))
+  await host.run('document.querySelector(".cv-header .wordmark").click()')
+  await until(()=>host.run('!!document.querySelector(".rail .tile")'))
+  console.log('PASS mobile live auction page, title and reload')
   await host.run('document.querySelector(".rail .tile").click()')
   await until(()=>host.run('!!document.querySelector("[name=roomName]")'))
   await host.run(fill('.cv-modal .name input','Captain')+fill('[name=roomName]','  '))

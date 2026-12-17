@@ -41,7 +41,7 @@ const codeSchema = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6}$/)
 const nameSchema = z.string().trim().min(2).max(32)
 const int = (min: number, max: number) => z.number().int().min(min).max(max)
 const actions = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('join'), code: codeSchema, name: nameSchema, teamName: nameSchema.optional() }),
+  z.object({ type: z.literal('join'), liveMatchId: z.uuid().optional(), code: codeSchema, name: nameSchema, teamName: nameSchema.optional() }),
   z.object({ type: z.literal('exit'), code: codeSchema }),
   z.object({ type: z.literal('team'), code: codeSchema, team: z.enum(franchises) }),
   z.object({ type: z.literal('ready'), code: codeSchema, ready: z.boolean() }),
@@ -51,6 +51,7 @@ const actions = z.discriminatedUnion('type', [
     increase: z.literal(bidIncrements).optional() })
 ])
 const creation = z.object({ teamName: nameSchema.optional(), name: nameSchema, manager: nameSchema, limit: int(2, 10),
+  liveMatchId: z.uuid().optional(),
   squadLimit: int(squadSize.min, squadSize.max).default(squadSize.default),
   budget: int(100, 100000),
   bidSeconds: int(bidTimer.min, bidTimer.max).default(bidTimer.default) })
@@ -289,11 +290,20 @@ io.on('connection', socket => {
   handle('create', async data => {
     const input = creation.parse(data)
     const room = await transaction(async client => {
+      let liveMatch: Room['liveMatch']
+      if (input.liveMatchId) {
+        const result = await client.query(`select id,home,away,match_day::text as day from public.live_auctions
+          where id=$1 and is_open and match_day >= (now() at time zone 'Asia/Kolkata')::date
+          for share`,[input.liveMatchId])
+        liveMatch = result.rows[0]
+        requireRule(liveMatch,'This match auction is closed. New rooms cannot be created.')
+      }
       await ensureAvailable(client, [uid])
       const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
         const candidate: Room = {
+          liveMatch,
           code, name: input.name, host: uid, creator: uid, limit: input.limit, capacity: 1, squadLimit: input.squadLimit, budget: input.budget,
           bidSeconds: input.bidSeconds, members: { [uid]: { name: input.manager, teamName: input.teamName, ready: false } }, teams: {},
           pool: [], index: 0, version: 0, phase: 'waiting', deadline: null, bid: null
@@ -339,6 +349,7 @@ io.on('connection', socket => {
         return true
       }
       if (action.type === 'join') {
+        requireRule(!action.liveMatchId || room.liveMatch?.id === action.liveMatchId, 'This room code belongs to a different match.')
         if (member) {
           requireRule(!member.exited || room.phase === 'complete', 'You exited this auction. Your results will be available when it finishes.')
           if (room.phase === 'waiting') await ensureAvailable(client, [uid], room.code)
@@ -415,8 +426,12 @@ io.on('connection', socket => {
         Object.values(room.members).every(m => m.team && m.ready), 'Fill every team slot and ready all managers.')
       await ensureAvailable(client, Object.keys(room.members), room.code)
       const pool = await client.query('select id,name,role,base,nationality,photo_url as "photoUrl",source_data->>\'franchise\' as "franchise" from public.auction_players where active order by pool_order')
-      requireRule(pool.rowCount, 'Import an auction player pool first.')
-      room.pool = pool.rows
+      const match = room.liveMatch
+      const eligible = match
+        ? pool.rows.filter(player => player.franchise === match.home || player.franchise === match.away)
+        : pool.rows
+      requireRule(eligible.length, match ? 'No active players for this match.' : 'Import an auction player pool first.')
+      room.pool = eligible
       room.phase = 'bidding'
       room.deadline = biddingDeadline(room, now)
       return true

@@ -16,8 +16,8 @@ export function Toast({message, dismiss, error=false}: {error?:boolean; message:
   return <aside className="team-toast" role={error?"alert":"status"}>{message}<OriginButton onClick={dismiss} aria-label="Dismiss">×</OriginButton></aside>
 }
 
-export function Modal({title, children, close, busy=false}: {
-  title:string; children:ReactNode; close:()=>void; busy?:boolean
+export function Modal({title, heading, children, close, busy=false}: {
+  title:string; heading?:ReactNode; children:ReactNode; close:()=>void; busy?:boolean
 }) {
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -39,7 +39,7 @@ export function Modal({title, children, close, busy=false}: {
     }
   }}>
     <div ref={panel} className="room-dialog cv-modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
-      <div className="room-heading"><h2>{title}</h2><OriginButton aria-label="Close" disabled={busy} onClick={close}>×</OriginButton></div>
+      <div className="room-heading"><h2>{heading ?? title}</h2><OriginButton aria-label="Close" disabled={busy} onClick={close}>×</OriginButton></div>
       {children}
     </div>
   </div>,document.body)
