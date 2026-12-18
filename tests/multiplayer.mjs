@@ -564,6 +564,8 @@ try {
  console.log('PASS sale and single purse deduction')
  for(const p of abc)assert(await p.run('getComputedStyle(document.querySelector(".result.sold")).animationName.includes("sold-reveal")'))
  console.log('PASS SOLD animation CSS on three browsers')
+ for(const p of abc)assert(await p.run(`document.querySelector('.lot-reveal[data-outcome=sold] .lot-caption b')?.textContent==='₹3.27 Cr' &&
+   getComputedStyle(document.querySelector('.lot-hammer')).animationName==='lot-strike'`))
  const soldAt=Date.now()
  await offline(true)
  await b.run('connections.forEach(s=>s.close())')
@@ -590,6 +592,8 @@ try {
  assert(await a.run('document.querySelector(".lot-results summary").textContent==="Lot results (2)"'))
  for(const p of abc)assert(await p.run('getComputedStyle(document.querySelector(".result.unsold")).animationName.includes("score-tick")'))
  console.log('PASS UNSOLD animation CSS on three browsers')
+ for(const p of abc)assert(await p.run(`!!document.querySelector('.lot-reveal[data-outcome=unsold] .lot-turn') &&
+   !document.querySelector('.lot-caption b')`))
  await fresh(2)
  const finalDeadline=rooms.get(code).deadline
  await sleep(Math.max(0,finalDeadline-Date.now()+30))

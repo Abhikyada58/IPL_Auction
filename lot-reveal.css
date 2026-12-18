@@ -1,0 +1,42 @@
+.lot-reveal {
+  --signal:#52f4a5;
+  position:fixed;inset:0;z-index:9990;pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  color:#fff;text-align:center;
+  background:radial-gradient(ellipse at center,color-mix(in srgb,var(--signal) 25%,#080e17) 0%,#070c16ed 68%);
+  backdrop-filter:blur(8px);
+}
+.lot-reveal[data-outcome=unsold]{--signal:#ff686f}
+.lot-flight {width:min(61vw,34dvh,250px);aspect-ratio:4/5;perspective:1000px}
+.lot-turn {position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(180deg)}
+.lot-front,.lot-verdict {
+  position:absolute;inset:0;border-radius:20px;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:linear-gradient(150deg,#223042,#080e17);border:2px solid var(--signal);
+  backface-visibility:hidden;box-shadow:0 14px 38px #0005;
+  color:var(--signal);font-size:min(11vw,6dvh,44px);font-weight:900;
+}
+.lot-front img {width:100%;height:100%;object-fit:cover;object-position:center 20%}
+.lot-verdict {transform:rotateY(180deg);letter-spacing:-.045em}
+.lot-verdict svg {width:68%;overflow:visible;margin-bottom:8%}
+.lot-hammer {transform-origin:142px 54px}
+.lot-sparks {opacity:0}
+.lot-caption {width:min(92vw,660px);overflow-wrap:anywhere;font-size:min(7vw,5dvh,38px);line-height:1.15}
+.lot-caption strong {color:white;font-weight:850}
+.lot-caption div {margin-top:10px;font-size:.7em;font-weight:600}
+.lot-caption b {display:inline-block;margin-left:6px;color:var(--signal);white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+  .lot-reveal {animation:lot-fade 2.5s both}
+  .lot-turn {animation:lot-flip .55s .43s cubic-bezier(.45,0,.2,1) both}
+  .lot-hammer {animation:lot-strike .54s .72s both}
+  .lot-sparks {animation:lot-impact .34s 1s both}
+  .lot-verdict b {animation:lot-stamp .28s 1s both}
+  .lot-caption {animation:lot-rise .32s .32s both}
+  .lot-caption div {animation:lot-rise .28s .97s both}
+}
+@keyframes lot-fade {0%,100%{opacity:0} 9%,90%{opacity:1}}
+@keyframes lot-flip {from{transform:rotateY(0)}to{transform:rotateY(180deg)}}
+@keyframes lot-strike {0%,22%{transform:rotate(40deg)}55%,100%{transform:rotate(0)}74%{transform:rotate(9deg)}}
+@keyframes lot-impact {0%,100%{opacity:0}15%,50%{opacity:1}}
+@keyframes lot-stamp {from{opacity:0;transform:scale(1.45)}}
+@keyframes lot-rise {from{opacity:0;transform:translateY(12px)}}

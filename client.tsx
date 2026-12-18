@@ -13,6 +13,7 @@ import { FranchisePicker } from './franchise-picker'
 import { AdminPanel, fantasyRequest, RoomStandings, Rules } from './fantasy-ui'
 import type { ScoringRule } from './fantasy'
 import { PlayerCard } from './game-ui'
+import { LotReveal } from './lot-reveal'
 import { TeamBadge } from './team-badge'
 import '@fontsource-variable/sora'
 import '@fontsource-variable/plus-jakarta-sans'
@@ -744,6 +745,10 @@ function App() {
             </p>
               <span className="live-state" data-live={room.phase === 'bidding' && seconds>0}>{room.bidSeconds ?? bidTimer.default}s per player · {room.phase === 'bidding' ? (seconds ? 'Live bidding' : 'Closed') : room.phase.toUpperCase()}</span></div>
             {player && <PlayerCard key={player.id} player={player} rules={rules} revision={fantasyRevision}/>}
+            {player && (room.phase==='sold' || room.phase==='unsold') &&
+              <LotReveal key={room.index} player={player} outcome={room.phase}
+                team={room.bid ? room.members[room.teams[room.bid.team]!.captain]?.teamName || room.bid.team : undefined}
+                price={room.bid ? money(room.bid.amount) : undefined}/>}
             {(room.phase === 'bidding' || room.phase === 'paused' || room.phase === 'closed') ? <>
               <div className="bid-console">
                 <div className="countdown" style={{backgroundImage: `radial-gradient(circle closest-side, white 85%, transparent 87%), conic-gradient(currentColor ${Math.min(100,100*seconds/(room.bidSeconds ?? bidTimer.default))}%, var(--elevated) 0)`}} data-urgent={room.phase==='bidding' && seconds>0 && seconds<=3} aria-label={seconds + ' seconds remaining'}>
