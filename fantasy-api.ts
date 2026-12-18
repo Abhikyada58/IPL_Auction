@@ -87,7 +87,7 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
     const { rows: [counts] } = await db.query(`
       select (select count(*)::int from public.live_auctions where is_open and match_day >= (now() at time zone 'Asia/Kolkata')::date) as "openMatches",
         count(*) filter(where state->>'phase'='complete' and jsonb_array_length(state->'pool')>0)::int as completed,
-        count(*) filter(where state->>'phase' in ('bidding','sold','unsold'))::int as live
+        count(*) filter(where state->>'phase' not in ('waiting','ready','complete'))::int as live
       from public.auction_rooms`)
     res.set('Cache-Control','public, max-age=30').json({ players, ...counts })
   })
@@ -173,7 +173,7 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
       db.query(`select
         (select count(*)::int from public.cricverse_accounts) as accounts,
         count(*)::int as rooms,
-        count(*) filter (where deadline is not null)::int as live,
+        count(*) filter (where state->>'phase' not in ('waiting','ready','complete'))::int as live,
         count(*) filter (where state->>'phase' = 'complete')::int as completed
         from public.auction_rooms`)
     ])

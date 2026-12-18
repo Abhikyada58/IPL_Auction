@@ -8,7 +8,7 @@ import { LoadingIndicator, Modal, Toast, ConfirmAction } from './confirm-action'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { io, type Socket } from 'socket.io-client'
-import { bidIncrements, bidTimer, squadFull, squadSize, holdsHighestBid, isLiveAuction, nextBid, type BidIncrement, type Room } from './auction'
+import { bidIncrements, bidTimer, squadFull, squadSize, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type BidIncrement, type Room } from './auction'
 import { FranchisePicker } from './franchise-picker'
 import { AdminPanel, fantasyRequest, RoomStandings, Rules } from './fantasy-ui'
 import type { ScoringRule } from './fantasy'
@@ -110,9 +110,20 @@ function App() {
   }, [])
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(performance.now()), 100)
-    return () => clearInterval(timer)
-  }, [])
+    if (room?.phase !== 'bidding' || localDeadline.current == null) return
+    // Render the next second boundary from the absolute deadline. Never decrement a local counter.
+    let timer: number
+    const paint = () => {
+      const time = performance.now()
+      setNow(time)
+      const left = (localDeadline.current ?? time) - time
+      if (left > 0) timer = window.setTimeout(paint, (left % 1000 || 1000) + 1)
+    }
+    paint()
+    document.addEventListener('visibilitychange',paintOnce)
+    function paintOnce() { clearTimeout(timer); paint() }
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange',paintOnce) }
+  }, [room])
 
   useEffect(() => {
     if (!session) return
@@ -134,9 +145,14 @@ function App() {
     if (snapshot.phase === 'sold' && (current?.snapshot.code !== snapshot.code || current.snapshot.version !== snapshot.version)) {
       setSquadRevision(previous => previous + 1)
     }
-    localDeadline.current = snapshot.deadline !== null && serverTime !== undefined
-      ? snapshot.deadline - (clock.current?.offset ?? (serverTime - receivedAt))
+    const end = snapshot.phase === 'bidding' && snapshot.deadline !== null && serverTime !== undefined
+      ? Math.min(snapshot.deadline - (clock.current?.offset ?? (serverTime - receivedAt)),
+          receivedAt + (snapshot.bidSeconds ?? bidTimer.default)*1000)
       : null
+    const unchanged = current?.snapshot.code === snapshot.code && current.snapshot.index === snapshot.index &&
+      current.snapshot.phase === 'bidding' && current.snapshot.deadline === snapshot.deadline
+    localDeadline.current = unchanged && end !== null && localDeadline.current !== null
+      ? Math.min(localDeadline.current,end) : end
     setNow(performance.now())
     setRoom(snapshot)
   }
@@ -177,7 +193,8 @@ function App() {
           const offset = result.serverTime - sent - delay / 2
           clock.current = { offset, delay }
           const current = latest.current?.snapshot
-          if (current?.code === code && current.deadline != null) localDeadline.current = current.deadline - offset
+          if (current?.code === code && current.deadline != null && localDeadline.current !== null)
+            localDeadline.current = Math.min(localDeadline.current,current.deadline - offset)
         }
         if (result.removed) {
           clearRoom(code)
@@ -267,7 +284,7 @@ function App() {
     if (connection !== socket.id) throw new Error('Connection changed. Restoring the latest room state.')
     if (socket !== socketRef.current) throw new Error('Session changed. Please reconnect.')
     if (reply.error) {
-      if (request.type === 'bid') refreshRoom.current?.()
+      if (event === 'action') refreshRoom.current?.()
       throw new Error(reply.error)
     }
     return reply.data as T
@@ -362,7 +379,11 @@ function App() {
   const member = room?.members[uid]
   const myTeam = member?.team && room?.teams[member.team]
   const player = room?.pool[room.index]
-  const seconds = Math.max(0, Math.ceil(((localDeadline.current ?? now) - now) / 1000))
+  const remaining = room?.phase === 'paused' ? room.remainingMs ?? 0 : (localDeadline.current ?? now) - now
+  const seconds = Math.max(0, Math.min(room?.bidSeconds ?? bidTimer.default, Math.ceil(remaining / 1000)))
+  const hostControl = (type:'pause'|'resume'|'sold'|'unsold') => {
+    if (room && ready && !pending) action(type,{lot:room.index,version:room.version})
+  }
 
   const hasSkipped = room?.skipped?.includes(uid) ?? false
   const committedBid = room ? holdsHighestBid(room, uid) : false
@@ -371,6 +392,8 @@ function App() {
     manager.team && !manager.exited && !squadFull(room, manager.team)).length : 0
   const skipCount = room?.skipped?.filter(id => !room.members[id]?.exited).length ?? 0
   const bidBlock = !ready ? 'Reconnecting to the auction.' :
+    room?.phase === 'paused' ? 'Auction paused. The remaining time is frozen.' :
+    room?.phase === 'closed' ? 'Bidding closed. Waiting for the auctioneer.' :
     !seconds ? 'Bidding has closed for this lot.' :
     !member ? 'Watching live. Only registered teams can bid.' :
     !myTeam ? 'Join a team before bidding.' :
@@ -379,15 +402,17 @@ function App() {
     room?.bid && room.bid.team === member?.team ? 'Your team already leads.' :
     room && nextBid(room, bidIncrements[0]) > myTeam.purse ? 'Your remaining purse is too low for the next bid.' : ''
 
-  function placeBid(increase?: BidIncrement) {
-    if (!room) return
-    setPlacing(increase ?? 0)
+  const bidInFlight = useRef(false)
+  function placeBid(increase: BidIncrement) {
+    if (!room || bidBlock || pending || bidInFlight.current) return
+    bidInFlight.current = true
+    setPlacing(increase)
     void run(async () => {
       try {
         receive(await send<RoomSnapshot>('action', {
           type: 'bid', code: room.code, version: room.version, id: crypto.randomUUID(), increase
         }))
-      } finally { setPlacing(undefined) }
+      } finally { bidInFlight.current = false; setPlacing(undefined) }
     })
   }
 
@@ -524,7 +549,7 @@ function App() {
     const exited=manager?.exited && isLiveAuction(item)
     const complete=item.phase==='complete'
     const rankings=complete && !detail && !!manager
-    const status=complete?'Auction complete':item.phase==='waiting'?'Waiting lobby':exited?'Exited':'Live auction'
+    const status=complete?'Auction complete':inLobby(item)?'Waiting lobby':exited?'Exited':item.phase==='paused'?'Paused':item.phase==='closed'?'Awaiting decision':'Live auction'
     const path='/teams/'+item.code
     return <article key={item.code} className="cv-card">
       <div className="cv-row"><span className="cv-status" data-live={!exited && isLiveAuction(item)}>{status}</span><small>{item.liveMatch && item.liveMatch.home+" vs "+item.liveMatch.away+" · "}Room {item.code}</small></div>
@@ -537,7 +562,7 @@ function App() {
       {detail && <p>{Object.keys(item.members).length} managers · {item.bidSeconds ?? bidTimer.default}s per player</p>}
       <footer>
         {exited?<span>Results available after the auction</span>:<OriginButton as="link" className="cv-action" to={path+(complete?'/scoreboard':'/auction')}>
-          {complete?'View Scoreboard':item.phase==='waiting'?'Open lobby':'Open auction'}</OriginButton>}
+          {complete?'View Scoreboard':inLobby(item)?'Open lobby':'Open auction'}</OriginButton>}
         {!detail && <OriginButton as="link" className="cv-details" to={path}>Details</OriginButton>}
         {manager && (item.creator??item.host)===uid && !isLiveAuction(item) &&
           <ConfirmAction label={deleting===item.code?"Deleting…":"Delete Room"} disabled={!ready || pending || !!deleting} onConfirm={()=>remove(item)}
@@ -692,10 +717,11 @@ function App() {
           message={isLiveAuction(room) ? 'Leave the live auction? Your saved results will be available after it finishes.' : undefined}/>
         </div>
       </header>
-      {room.phase === 'waiting' && <AuctionGallery />}
+      {inLobby(room) && <AuctionGallery />}
       {room.liveMatch && <p className="eyebrow">Player pool · {room.liveMatch.home} and {room.liveMatch.away} only</p>}
       <Rules rules={rules}/>
-      {room.phase === 'waiting' ? <section className="panel lobby">
+      {inLobby(room) ? <section className="panel lobby">
+        <p className="eyebrow">{lobbyReady(room) ? 'Ready' : 'Waiting for teams'} · Auctioneer {room.members[room.host]?.name}</p>
         <ul className="roster">{Object.entries(room.members).map(([id, m]) => <li key={id}>
           <span className="manager-avatar" aria-hidden="true">{(m.teamName || m.team || m.name).charAt(0).toUpperCase()}</span>
           <div><strong>{m.teamName || m.team || m.name}</strong><small>{m.name}{room.host === id ? ' · Host' :
@@ -706,24 +732,24 @@ function App() {
 
           <OriginButton disabled={!member || pending || !ready} onClick={() => action('ready', { ready: !member?.ready })}>{member?.ready ? 'Undo ready' : 'Ready up'}</OriginButton>
           {room.host === uid && <OriginButton className="primary" disabled={pending || !ready ||
-            Object.keys(room.teams).length !== room.limit || Object.values(room.members).some(m => !m.ready || !m.team)} onClick={() => action('start')}>Start Auction</OriginButton>}
+            !lobbyReady(room)} onClick={() => action('start')}>Start Auction</OriginButton>}
         </div>
       </section> : room.phase !== 'complete' && <div className="grid auction">
         <section className="stage">
             <div className="auction-header"><p className="eyebrow">LOT {room.index + 1} / {room.pool.length}</p>
-              <span className="live-state" data-live={room.phase === 'bidding'}>{room.bidSeconds ?? bidTimer.default}s per player · {room.phase === 'bidding' ? 'Live bidding' : 'Lot closed'}</span></div>
+              <span className="live-state" data-live={room.phase === 'bidding' && seconds>0}>{room.bidSeconds ?? bidTimer.default}s per player · {room.phase === 'bidding' ? (seconds ? 'Live bidding' : 'Closed') : room.phase.toUpperCase()}</span></div>
             {player && <PlayerCard key={player.id} player={player} rules={rules} revision={fantasyRevision}/>}
-            {room.phase === 'bidding' ? <>
+            {(room.phase === 'bidding' || room.phase === 'paused' || room.phase === 'closed') ? <>
               <div className="bid-console">
-                <div className="countdown" style={{backgroundImage: `radial-gradient(circle closest-side, white 85%, transparent 87%), conic-gradient(currentColor ${Math.min(100,100*seconds/(room.bidSeconds ?? bidTimer.default))}%, var(--elevated) 0)`}} data-urgent={seconds <= 3} aria-label={seconds + ' seconds remaining'}>
+                <div className="countdown" style={{backgroundImage: `radial-gradient(circle closest-side, white 85%, transparent 87%), conic-gradient(currentColor ${Math.min(100,100*seconds/(room.bidSeconds ?? bidTimer.default))}%, var(--elevated) 0)`}} data-urgent={room.phase==='bidding' && seconds>0 && seconds<=3} aria-label={seconds + ' seconds remaining'}>
                   <span key={seconds}>{String(seconds).padStart(2, '0')}</span><small> seconds</small>
                 </div>
                 <div className="highest-bid" key={room.bid?.amount ?? 'open'}>
-                  {room.bid ? <><span>Highest bid</span><strong>{money(room.bid.amount)}</strong><TeamBadge team={room.bid.team} name={room.members[room.teams[room.bid.team]!.captain]?.teamName}/></>
-                    : <span>Opening bid available</span>}
+                  {room.bid ? <><span>Highest bid</span><strong>{money(room.bid.amount)}</strong><TeamBadge team={room.bid.team} name={room.members[room.teams[room.bid.team]!.captain]?.teamName}/>{room.highestBidder && <small>Bid by {room.members[room.highestBidder]?.name}</small>}</>
+                    : <span>{room.phase==='bidding' && seconds ? 'Opening bid available' : 'No bids'}</span>}
                 </div>
               </div>
-              {room.bid ? <div className="bid-options" role="group" aria-label="Raise the highest bid">
+              <div className="bid-options" role="group" aria-label="Raise the highest bid">
                 {bidIncrements.map(increase => {
                   const total = nextBid(room, increase)
                   return <OriginButton key={increase} type="button" className="primary"
@@ -733,23 +759,33 @@ function App() {
                     <span aria-live="polite">{placing === increase ? 'Placing bid...' : 'Bid ' + money(total)}</span>
                   </OriginButton>
                 })}
-              </div> : <OriginButton type="button" className="primary bid" disabled={pending || Boolean(bidBlock)}
-                aria-busy={placing === 0} onClick={() => placeBid()}>{placing === 0 ? 'Placing bid...' : 'Bid ' + money(nextBid(room))}</OriginButton>}
+              </div>
+              {room.host===uid && <div className="auctioneer controls" aria-label="Auctioneer controls">
+                <strong>Auctioneer</strong>
+                {room.phase==='closed' ? <>
+                  <OriginButton className="primary" disabled={!room.bid || !ready || pending} onClick={()=>hostControl('sold')}>Mark SOLD</OriginButton>
+                  <OriginButton disabled={!ready || pending} onClick={()=>hostControl('unsold')}>Mark UNSOLD</OriginButton>
+                </> : room.phase==='paused' ?
+                  <OriginButton disabled={!ready || pending} onClick={()=>hostControl('resume')}>Resume</OriginButton> :
+                  <OriginButton disabled={!seconds || !ready || pending} onClick={()=>hostControl('pause')}>Pause</OriginButton>}
+              </div>}
               <div className="skip-controls">
-                <OriginButton type="button" disabled={pending || !ready || !seconds || !myTeam || full || hasSkipped || committedBid}
+                <OriginButton type="button" disabled={pending || !ready || room.phase!=='bidding' || !seconds || !myTeam || full || hasSkipped || committedBid}
                   onClick={() => action('skip', { lot: room.index })}>{hasSkipped ? 'Skipped' : 'Skip Player'}</OriginButton>
                 <span role="status">{skipCount}/{participantCount} skipped{committedBid && ' · Your highest bid is committed'}</span>
               </div>
               {bidBlock && <p className="bid-status" role="status">{bidBlock}</p>}
             </> : <div className={'result ' + room.phase} role="status">
-              <strong>{room.phase.toUpperCase()}</strong>
-              {room.bid && <span><TeamBadge team={room.bid.team} name={room.members[room.teams[room.bid.team]!.captain]?.teamName}/> {money(room.bid.amount)}</span>}
+              <strong>{room.phase==='transition' ? 'Moving on…' : room.phase.toUpperCase()}</strong>
+              {room.phase==='sold' && room.bid && <span><TeamBadge team={room.bid.team} name={room.members[room.teams[room.bid.team]!.captain]?.teamName}/> {money(room.bid.amount)}</span>}
             </div>}
         </section>
         <section className="panel"><h2>Team Squads</h2>
-          <LotResults room={room}/>
+          {room.results?.length ? <details className="lot-results"><summary>Lot results ({room.results?.length ?? 0})</summary>
+            <ol>{room.results?.map(r=><li key={r.lot}>{room.pool[r.lot]?.name} · {r.outcome.toUpperCase()} {r.team && (room.members[room.teams[r.team]!.captain]?.teamName || r.team)} {r.price!=null && money(r.price)}</li>)}</ol>
+          </details> : <LotResults room={room}/>}
           <details><summary>Bid history</summary>
-            <ol>{room.bidHistory?.map((entry, i) => <li key={i}>{room.pool[entry.lot]?.name} / {room.members[room.teams[entry.team]!.captain]?.teamName || entry.team} / {money(entry.amount)}</li>)}</ol>
+            <ol className="bid-history">{room.bidHistory?.map((entry, i) => <li key={i}>{room.pool[entry.lot]?.name} / {room.members[room.teams[entry.team]!.captain]?.teamName || entry.team} / {money(entry.amount)}</li>)}</ol>
           </details>
           {myTeam && <div className="purse"><span>Your remaining purse</span><strong>{money(myTeam.purse)}</strong><progress aria-label="Remaining purse" value={myTeam.purse} max={room.budget}/></div>}
           {Object.entries(room.teams).map(([team, squad]) => <details key={team} open={team === member?.team || undefined}>
@@ -758,7 +794,7 @@ function App() {
           </details>)}
         </section>
       </div>}
-      {member && <RoomStandings teams={room.teams} key={room.code} code={room.code} complete={room.phase === 'complete'} revision={fantasyRevision + squadRevision + (room.phase === 'waiting' ? room.version : 0)} myTeam={member?.team}/>}
+      {member && <RoomStandings teams={room.teams} key={room.code} code={room.code} complete={room.phase === 'complete'} revision={fantasyRevision + squadRevision + (inLobby(room) ? room.version : 0)} myTeam={member?.team}/>}
     </>}
   </main>
 }
