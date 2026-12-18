@@ -51,7 +51,7 @@ const actions = z.discriminatedUnion('type', [
   z.object({ type: z.literal('team'), code: codeSchema, team: z.enum(franchises) }),
   z.object({ type: z.literal('ready'), code: codeSchema, ready: z.boolean() }),
   z.object({ type: z.literal('start'), code: codeSchema }),
-  ...(['pause','resume','sold','unsold'] as const).map(type => z.object({
+  ...(['pause','resume'] as const).map(type => z.object({
     type:z.literal(type), code:codeSchema, lot:int(0,Number.MAX_SAFE_INTEGER), version:int(0,Number.MAX_SAFE_INTEGER)
   })),
   z.object({ type: z.literal('skip'), code: codeSchema, lot: int(0, Number.MAX_SAFE_INTEGER) }),
@@ -174,7 +174,7 @@ async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
   return { ...result.room, serverTime: result.serverTime }
 }
 
-// Called under the room lock. Ordinary timer expiry still requires a host decision.
+// Settle early under the same room lock used for timer expiry.
 function settleSkippedLot(room: Room, now: number) {
   if (room.phase !== 'bidding' || !room.skipped?.length) return
   const challenger = Object.entries(room.members).some(([id, member]) =>
@@ -258,6 +258,11 @@ io.on('connection', socket => {
         await socket.leave(code)
         return { removed: true }
       }
+    }
+    if (row.snapshot?.phase === 'closed') {
+      const snapshot = await mutate(code, async (room, _client, now) =>
+        room.phase === 'closed' && advance(room, now))
+      return {snapshot, serverTime:snapshot.serverTime}
     }
     return { snapshot: row.snapshot, serverTime: row.sampled.getTime() }
   })
@@ -389,7 +394,7 @@ io.on('connection', socket => {
         return true
       }
       requireRule(member && !member.exited, 'Join the room before taking an auction action.')
-      if (action.type === 'sold' || action.type === 'unsold' || action.type === 'pause' || action.type === 'resume') {
+      if (action.type === 'pause' || action.type === 'resume') {
         requireRule(room.host === uid, 'Only the auctioneer can do this.')
         requireRule(action.version === room.version && action.lot === room.index, 'Auction changed. Check the current lot.')
         if (action.type === 'pause') {
@@ -397,14 +402,11 @@ io.on('connection', socket => {
           room.remainingMs = room.deadline - now
           room.deadline = null
           room.phase = 'paused'
-        } else if (action.type === 'resume') {
+        } else {
           requireRule(room.phase === 'paused' && room.remainingMs && room.remainingMs > 0, 'Auction is not paused.')
           room.deadline = now + room.remainingMs
           delete room.remainingMs
           room.phase = 'bidding'
-        } else {
-          const error = decide(room,action.type,now)
-          if (error) throw new RuleError(error)
         }
         return true
       }
@@ -505,12 +507,12 @@ io.on('connection', socket => {
 })
 
 async function recoverAuctions() {
-  // Recover previously abandoned auctions without waiting for their next deadline.
-  const abandoned = await db.query(`select code from public.auction_rooms
-    where state->>'phase' not in ('waiting','ready','complete')
+  // Legacy closed lots and abandoned auctions may have no deadline to wake the worker.
+  const pending = await db.query(`select code from public.auction_rooms
+    where state->>'phase' = 'closed' or (state->>'phase' not in ('waiting','ready','complete')
     and not exists (select 1 from jsonb_each(state->'members') m
-      where m.value->>'exited' is distinct from 'true')`)
-  for (const {code} of abandoned.rows) {
+      where m.value->>'exited' is distinct from 'true'))`)
+  for (const {code} of pending.rows) {
     await mutate(code, async (room, _client, now) => advance(room, now))
   }
 }
