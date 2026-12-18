@@ -35,7 +35,7 @@ dialog.kit-roster {
   width:min(92vw,960px);height:min(78dvh,630px);max-height:none;overflow:visible;
   margin:auto;padding:0;border:0;background:transparent;color:var(--ink);
 }
-.kit-roster[open] {display:grid;grid-template-columns:1fr 1.15fr;grid-template-rows:minmax(0,1fr);align-items:center;gap:24px}
+.kit-roster[open] {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:minmax(0,1fr);align-items:center;gap:24px}
 .kit-roster::backdrop {background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(8px)}
 .kit-roster .roster-list {display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0;overflow:hidden;background:var(--paper);border:1px solid var(--line);border-radius:20px;box-shadow:0 18px 54px #0002}
 .kit-roster button.roster-shirt,.kit-roster button.roster-shirt:hover:enabled {
@@ -49,7 +49,7 @@ dialog.kit-roster {
 .turn-label {position:absolute;top:100%;left:0;width:100%;font-size:14px;padding-top:6px}
 .kit-roster.returning .turn-label {visibility:hidden}
 @media(max-width:680px){
-  dialog.kit-roster[open] {height:90dvh;grid-template-columns:1fr;grid-template-rows:32% minmax(0,1fr);gap:16px}
+  dialog.kit-roster[open] {height:90dvh;grid-template-columns:minmax(0,1fr);grid-template-rows:32% minmax(0,1fr);gap:16px}
   .kit-roster button.roster-shirt {width:60%}
 }
 .kit-roster header,.kit-roster li {display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -70,3 +70,90 @@ dialog.kit-roster {
   .kit-roster.returning .roster-list,.kit-roster.returning::backdrop {animation:roster-open .34s ease-in reverse forwards}
   @keyframes roster-open {from {opacity:0;translate:0 12px}}
 }
+
+.kit-roster .roster-photo {
+  flex:0 0 44px;height:44px;display:grid;place-items:center;
+  border-radius:50%;overflow:hidden;background:#fff2ba;color:#282411;
+  box-shadow:0 0 0 1px var(--line);font-size:14px;font-weight:700;
+}
+.roster-photo img {width:44px;height:44px;object-fit:cover;object-position:center 25%}
+.kit-roster li > div {flex:1;min-width:0;overflow-wrap:anywhere}
+
+/* Use a saturated accent for surfaces and a deeper shade for readable names. */
+.kit-roster[data-team=CSK]{--team:#ffcf00;--name:#815000}
+.kit-roster[data-team=RR]{--team:#f42b92;--name:#aa115e}
+.kit-roster[data-team=MI]{--team:#0985ed;--name:#0754a0}
+.kit-roster[data-team=RCB]{--team:#ea203c;--name:#aa1025}
+.kit-roster[data-team=GT]{--team:#468ba9;--name:#153b59}
+.kit-roster[data-team=KKR]{--team:#8954cd;--name:#552486}
+.kit-roster[data-team=SRH]{--team:#ff731b;--name:#a43800}
+.kit-roster[data-team=PBKS]{--team:#ed3348;--name:#a2112d}
+.kit-roster[data-team=DC]{--team:#2962ec;--name:#1743a9}
+.kit-roster[data-team=LSG]{--team:#13b9cf;--name:#00657b}
+dialog.kit-roster{--wash:color-mix(in srgb,var(--team) 12%,var(--paper));isolation:isolate}
+[data-theme=dark] dialog.kit-roster{--name:color-mix(in srgb,var(--team) 48%,white)}
+dialog.kit-roster::backdrop{
+  background:radial-gradient(ellipse at 30% 46%,color-mix(in srgb,var(--team) 44%,var(--paper)),transparent 68%),
+    color-mix(in srgb,var(--wash) 94%,transparent)
+}
+.kit-roster .roster-crest,.kit-roster .roster-shirt{grid-area:1/1}
+.roster-crest{
+  width:min(154%,60vw);max-width:none;height:100%;
+  object-fit:contain;justify-self:center;align-self:center;
+  pointer-events:none;opacity:.42;translate:-22% -4%;z-index:-1
+}
+.kit-roster .roster-list{background:color-mix(in srgb,var(--team) 4%,var(--paper));position:relative}
+.kit-roster header{background:var(--wash);border-color:var(--team)}
+.kit-roster h2,.kit-roster li strong{color:var(--name)}
+.kit-roster h2 span,.kit-roster .roster-photo{background:color-mix(in srgb,var(--team) 48%,white)}
+.kit-roster .roster-list ul{scrollbar-color:var(--team) transparent}
+@media(max-width:680px){
+ .roster-crest{width:94%;height:100%;translate:-15% 0}
+ dialog.kit-roster::backdrop{background:linear-gradient(color-mix(in srgb,var(--team) 38%,var(--paper)),var(--wash) 65%)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .kit-roster[open] .roster-crest{animation:crest-in .72s cubic-bezier(.2,.75,.25,1) both}
+ .kit-roster.returning .roster-crest{animation:crest-in .32s ease-in reverse both}
+ .kit-roster li strong{animation:team-name .65s .18s both}
+ @keyframes crest-in{from{opacity:0;transform:scale(.66) rotate(-7deg)}}
+ @keyframes team-name{from{color:var(--ink);opacity:.35}}
+}
+
+/* The shirt is a transparent flip target, including when hovered or focused. */
+html[data-theme=dark] dialog.kit-roster[data-team] button.roster-shirt {
+  background:none;
+  color:var(--ink);
+  box-shadow:none;
+}
+[data-theme=dark] .jersey-rail .kit-tag {
+  color:var(--ink);
+  background:var(--elevated);
+  box-shadow:0 3px 10px #0006,inset 0 0 0 1px #ffffff40;
+}
+[data-theme=dark] .jersey-rail .rail-scroll {scrollbar-color:var(--silver) transparent}
+[data-theme=dark] .jersey-rail .garment img,
+[data-theme=dark] .kit-roster .roster-spin img {
+  filter:drop-shadow(0 0 2px #ffffff40) drop-shadow(0 9px 9px #0006);
+}
+[data-theme=dark] .kit-roster .roster-list {
+  --line:color-mix(in srgb,var(--team) 16%,var(--silver));
+  box-shadow:0 18px 54px #0006;
+  color:var(--ink);
+}
+[data-theme=dark] .kit-roster .roster-photo,
+[data-theme=dark] .kit-roster h2 span,
+html[data-theme=dark] dialog.kit-roster[data-team] .roster-list header button {
+  background:color-mix(in srgb,var(--team) 18%,var(--paper));
+  color:var(--name);
+  border-color:var(--line);
+}
+html[data-theme=dark] dialog.kit-roster[data-team] .roster-list header button:hover {
+  background:color-mix(in srgb,var(--team) 30%,var(--paper));
+  color:var(--ink);
+}
+[data-theme=dark] .kit-roster small {color:var(--secondary);opacity:1}
+[data-theme=dark] .kit-roster .turn-label {
+  color:var(--ink);
+  text-shadow:0 1px 4px #000;
+}
+[data-theme=dark] .kit-roster .roster-list ul {scrollbar-color:var(--name) transparent}

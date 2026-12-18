@@ -17,6 +17,7 @@ import { TeamBadge } from './team-badge'
 import '@fontsource-variable/sora'
 import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
+import { breakIce } from './account-ice'
 import { Landing } from './landing'
 import './royal.css'
 import './teams.css'
@@ -347,6 +348,8 @@ function App() {
     event.preventDefault()
     void run(async () => {
       const { user } = await authRequest(registering ? 'register' : 'login', { email, password })
+      const panel=document.querySelector<HTMLElement>('.account-ice')
+      if(panel && !document.hidden)breakIce(panel)
       setPassword('')
       setSession(user)
       if (state?.choice === 'live') {

@@ -14,6 +14,15 @@ type Feed = {players:Star[],completed:number,live:number,openMatches:number}
 const links = {home:'Home',players:'Players',rules:'Rules & Points'}
 
 function portrait(p:Star){return p.photoUrl && !/default|placeholder/i.test(p.photoUrl) ? p.photoUrl : ''}
+function RosterPhoto({player}:{player:Star}){
+ const [failed,setFailed]=useState(false)
+ const src=portrait(player)
+ return <span className="roster-photo" aria-hidden="true">
+   {src && !failed
+     ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>
+     : player.name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase()}
+ </span>
+}
 function Card({p}:{p:Star}){
  const [failed,fail]=useState(false)
  return <article className="collect" data-role={p.role} data-initials={p.name.split(" ").map(w=>w[0]).slice(0,2).join("")}>
@@ -58,8 +67,9 @@ function TeamRoster({team,source,data,close}:KitSelection & {data:Feed|null|unde
  }
  const players=data?.players.filter(p=>p.franchise===team)
  return createPortal(
-   <dialog className="kit-roster" ref={ref} aria-labelledby="roster-title" onClose={close} onCancel={e=>{e.preventDefault();dismiss()}}
+   <dialog className="kit-roster" data-team={team} ref={ref} aria-labelledby="roster-title" onClose={close} onCancel={e=>{e.preventDefault();dismiss()}}
      onClick={e=>{if(e.target===e.currentTarget)dismiss()}}>
+     <img className="roster-crest" src={'/roster-crests/'+team+'.svg'} alt=""/>
      <button type="button" className="roster-shirt" ref={shirt} aria-label={'Show '+(back?'front':'back')+' of '+team+' jersey'} onClick={()=>turn(!back)}>
        <span className="roster-spin" data-back={back}>
          <img src={'/kits/'+team+'-front.webp'} alt=""/>
@@ -75,6 +85,7 @@ function TeamRoster({team,source,data,close}:KitSelection & {data:Feed|null|unde
        {!players ? <p role="status">{data===null?'Could not load players.':'Loading players…'}</p>
        : !players.length ? <p>No players available for this team.</p>
        : <ul>{players.map(p=><li key={p.id}>
+           <RosterPhoto player={p}/>
            <div><strong>{p.name}</strong><small>{[p.role,p.nationality].filter(Boolean).join(' · ')}</small></div>
            <b>{p.points ?? 0} pts</b>
          </li>)}</ul>}
@@ -109,7 +120,14 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
 
  const ball=useRef<HTMLCanvasElement>(null)
  useLayoutEffect(()=>{
-   if(invite && ice.current && dialog.current){dialog.current.querySelector('input')?.focus();frost(ice.current,dialog.current)}
+   if(!invite || !ice.current || !dialog.current)return
+   const panel=dialog.current, canvas=ice.current
+   panel.querySelector('input')?.focus()
+   const draw=()=>frost(canvas,panel)
+   const observer=new ResizeObserver(draw)
+   observer.observe(panel)
+   window.addEventListener('resize',draw)
+   return ()=>{observer.disconnect();window.removeEventListener('resize',draw)}
  },[invite])
  function go(mode:string){toggle(false);onStart(mode)}
  useEffect(()=>{
@@ -187,7 +205,7 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
  {data?<PhotoGallery>{topPlayers.map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <OriginButton onClick={()=>{set(undefined);fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))}}>Retry</OriginButton></p>}</section>
  <AuctionGuide/>
  <footer>{logo}<nav>{nav}</nav><p>© {new Date().getFullYear()} Unofficial multiplayer cricket auction simulation. No IPL affiliation.</p></footer>
- {invite && <div className="cv-overlay" onKeyDown={e=>{if(e.key==="Escape")closeAccount()}}><div role="dialog" aria-modal="true" className="account-ice cv-window" ref={dialog} aria-label="Account"><canvas ref={ice} aria-hidden="true"/><OriginButton aria-label="Close" onClick={closeAccount}>×</OriginButton>{logo}{children}</div></div>}
+ {invite && <div className="cv-overlay ice-overlay" onKeyDown={e=>{if(e.key==="Escape")closeAccount()}}><div role="dialog" aria-modal="true" className="account-ice cv-window" ref={dialog} aria-label="Account">{createPortal(<canvas className="ice-frost" ref={ice} aria-hidden="true"/>,document.body)}<OriginButton aria-label="Close" onClick={closeAccount}>×</OriginButton>{logo}{children}</div></div>}
  </main>
 }
 

@@ -103,14 +103,15 @@ function fragments(w:number,h:number,x:number,y:number){
 }
 
 export function breakIce(dialog:HTMLElement){
-  if(!dialog.isConnected || !motion())return
+  if(!dialog.isConnected || !motion() || dialog.dataset.thawing)return
+  dialog.dataset.thawing='true'
   const rect=dialog.getBoundingClientRect()
   const canvas=document.createElement('canvas')
   const {ctx,w,h}=surface(canvas)
   if(!ctx)return
   const x=rect.left+rect.width/2,y=rect.top+rect.height*.69
   const pieces=fragments(w,h,x,y)
-  const crystals=dialog.querySelector('canvas')
+  const crystals=document.querySelector<HTMLCanvasElement>('.ice-frost')
   canvas.className='ice-break'
   canvas.setAttribute('aria-hidden','true')
   document.body.append(canvas)
