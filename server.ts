@@ -9,7 +9,7 @@ import { installAuth } from './auth.js'
 import { fantasyApi } from './fantasy-api.js'
 import pg from 'pg'
 import { z } from 'zod'
-import { assignLobbyTeams, decide, advance, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type Room } from './auction.js'
+import { assignLobbyTeams, decide, advance, introDurationMs, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type Room } from './auction.js'
 
 const config = z.object({
   DATABASE_URL: z.string().min(1), PORT: z.coerce.number().default(3000)
@@ -477,8 +477,8 @@ io.on('connection', socket => {
       requireRule(eligible.length, match ? 'No active players for this match.' : 'Import an auction player pool first.')
       requireRule(new Set(eligible.map(p=>p.id)).size === eligible.length, 'Player pool contains duplicates.')
       room.pool = eligible
-      room.phase = 'bidding'
-      room.deadline = biddingDeadline(room, (await client.query('select clock_timestamp() as now')).rows[0].now.getTime())
+      room.phase = 'intro'
+      room.deadline = introDurationMs + (await client.query('select clock_timestamp() as now')).rows[0].now.getTime()
       return true
     }, action.type === 'bid' ? { uid, id: action.id } : undefined)
     if (action.type === 'exit') {

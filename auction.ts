@@ -22,7 +22,7 @@ export type Room = {
   results?: { lot:number; outcome:'sold'|'unsold'; team?:Franchise; price?:number; at:number }[]
   bidHistory?: { lot: number; team: Franchise; amount: number; at: number; bidder?:string }[];
   pool: Player[]; index: number; version: number;
-  phase: 'waiting' | 'ready' | 'bidding' | 'paused' | 'closed' | 'transition' | 'sold' | 'unsold' | 'complete';
+  phase: 'waiting' | 'ready' | 'intro' | 'bidding' | 'paused' | 'closed' | 'transition' | 'sold' | 'unsold' | 'complete';
   deadline: number | null; bid: { team: Franchise; amount: number } | null;
 }
 
@@ -76,6 +76,7 @@ export function holdsHighestBid(room: Room, userId: string) {
   return room.highestBidder ? room.highestBidder === userId : room.members[userId]?.team === room.bid.team
 }
 
+export const introDurationMs = 6200
 export const resultDurationMs = 2500
 
 export const transitionMs = 600
@@ -124,6 +125,10 @@ export function advance(room: Room, now: number) {
   }
   if (room.deadline === null || now < room.deadline) return false
   switch (room.phase) {
+    case 'intro':
+      room.phase = 'bidding'
+      room.deadline = biddingDeadline(room,now)
+      break
     case 'sold':
     case 'unsold':
       room.phase = 'transition'

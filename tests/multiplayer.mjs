@@ -59,7 +59,7 @@ async function query(sql,args=[]){
    rooms.set(code,JSON.parse(JSON.stringify(uid)));return rows({})
  }
  if(sql.includes('for update'))return room?rows({state:room,sampled:new Date()}):rows()
- if(sql.includes('as sampled'))return room && (room.members[uid]||room.phase==='bidding')?rows({sampled:new Date(),snapshot:version===room.version?null:room}):rows()
+ if(sql.includes('as sampled'))return room && (room.members[uid]||!['waiting','ready','complete'].includes(room.phase))?rows({sampled:new Date(),snapshot:version===room.version?null:room}):rows()
  if(sql.includes('as now'))return rows({now:new Date()})
  if(sql.includes('deadline <='))return rows(...[...rooms.values()].filter(r=>r.deadline && r.deadline<=Date.now()).map(({code})=>({code})))
  if(sql.includes('pool_order'))return rows(...[1,2,3].map(i=>({id:String(i),name:'Player '+i,base:200,role:'Batter',franchise:['CSK','KKR','MI'][i-1]})))
@@ -107,6 +107,7 @@ if(process.argv.includes('--skip')){
    for(const s of players.slice(1))await act(s,'join',{name:'Guest'})
    for(const s of players)await act(s,'ready',{ready:true})
    await act(a,'start')
+   for(let n=0;n<80 && rooms.get(code).phase==='intro';n++)await sleep(100)
    const bid=()=>act(a,'bid',{increase:5,id:crypto.randomUUID(),version:rooms.get(code).version})
    const skip=s=>act(s,'skip',{lot:0})
    if(scenario==='all skip'){
@@ -281,7 +282,9 @@ try {
   }
   await act(peer,{type:'join',name:'Guest',liveMatchId:id})
   for(const socket of [client,peer]) await act(socket,{type:'ready',ready:true})
-  const started=await act(client,{type:'start'})
+  await act(client,{type:'start'})
+  await until(()=>rooms.get(fixtureRoom.code).phase==='bidding')
+  const started=rooms.get(fixtureRoom.code)
   assert.deepEqual(started.pool.map(p=>p.franchise),['CSK','MI'])
   const opening=await act(client,{type:'bid',id:crypto.randomUUID(),increase:5,version:started.version})
   const skip={type:'skip',lot:0}
@@ -301,6 +304,7 @@ try {
   for(const socket of [client,peer]) await act(socket,{code,type:'ready',ready:true})
   const regular=await act(client,{code,type:'start'})
   assert.deepEqual(regular.pool.map(p=>p.franchise),['CSK','KKR','MI'])
+  await until(()=>rooms.get(code).phase==='bidding')
   const skipped=await act(peer,{code,...skip})
   assert.equal(skipped.phase,'bidding')
   const onlyBid=await act(client,{code,type:'bid',id:crypto.randomUUID(),increase:1,version:skipped.version})
@@ -486,6 +490,14 @@ try {
  const room=()=>rooms.get(code)
  const control=type=>({type,code,lot:room().index,version:room().version})
  const bid=increase=>({...control('bid'),increase,id:crypto.randomUUID()})
+ assert.equal(room().phase,'intro')
+ await d.cmd('Page.navigate',{url:base+'/teams/'+code+'/auction'})
+ await until(()=>d.run('document.querySelector(".auction-hall video")?.currentTime>0 && !document.querySelector(".countdown")').catch(()=>false))
+ assert.match((await a.act(bid(1))).error,/closed/)
+ await until(()=>d.run(`getComputedStyle(document.querySelector('.auction-hall video')).opacity==='0' && !!document.querySelector('.auction .player-card') && !document.querySelector('.countdown')`))
+ await until(()=>room().phase==='bidding')
+ await identical()
+ console.log('PASS Auction Hall playback and locked bids before countdown')
  const first=bid(1)
  assert.match((await b.act(control('pause'))).error,/auctioneer/)
  assert.ok((await a.act(control('sold'))).error)
@@ -563,6 +575,7 @@ try {
  assert.equal(rooms.get(code).teams.CSK.squad.length,1)
  console.log('PASS sale and single purse deduction')
  for(const p of abc)assert(await p.run('getComputedStyle(document.querySelector(".result.sold")).animationName.includes("sold-reveal")'))
+ assert(await a.run(`getComputedStyle(document.querySelector('.lot-hammer rect:last-child')).fill==='rgb(255, 255, 255)'`))
  console.log('PASS SOLD animation CSS on three browsers')
  for(const p of abc)assert(await p.run(`document.querySelector('.lot-reveal[data-outcome=sold] .lot-caption b')?.textContent==='₹3.27 Cr' &&
    getComputedStyle(document.querySelector('.lot-hammer')).animationName==='lot-strike'`))
@@ -614,8 +627,8 @@ try {
  await until(()=>room().phase==='complete')
  assert.equal(room().pool.length,5)
  assert.deepEqual(room().results.map(r=>r.outcome),['sold','unsold','unsold','sold','unsold'])
- assert.deepEqual(phases.map(x=>x[1]),['ready','bidding','paused','bidding','sold','transition','bidding','unsold','transition','bidding','unsold','transition','bidding','sold','transition','bidding','unsold','transition','complete'])
- for(const i of [4,7,10,13,16]){assert(phases[i+1][2]-phases[i][2]>=2500);assert(phases[i+2][2]-phases[i+1][2]>=600)}
+ assert.deepEqual(phases.map(x=>x[1]),['ready','intro','bidding','paused','bidding','sold','transition','bidding','unsold','transition','bidding','unsold','transition','bidding','sold','transition','bidding','unsold','transition','complete'])
+ for(const i of [5,8,11,14,17]){assert(phases[i+1][2]-phases[i][2]>=2500);assert(phases[i+2][2]-phases[i+1][2]>=600)}
  console.log('PASS no duplicate transitions',phases)
  assert.equal(rooms.get(code).deadline,null)
  console.log('PASS unsold and completion')

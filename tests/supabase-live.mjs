@@ -47,7 +47,12 @@ async function run() {
     await action(p,'ready',{ready:true})
   }
   stage = 'auction start'
-  const start = await action(a,'start')
+  await action(a,'start')
+  const end=Date.now()+12000
+  const opened=()=>a.events.find(e=>e.s.code===code && e.s.phase==='bidding')?.s
+  while(!opened() && Date.now()<end)await sleep(50)
+  const start=opened()
+  assert(start,'Auction Hall did not finish')
   const bid = version=>({type:'bid',increase:1,code,version,id:randomUUID()})
   stage = 'opening bid and broadcast'
   const t = performance.now()
