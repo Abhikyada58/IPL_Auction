@@ -13,6 +13,7 @@ let adminSession=false
 const fixtures=new Map()
 let rejectDelete=false, deletes=0
 let delayedBid=false
+let busyBid=false
 let committedAt=0
 const phases=[]
 const rooms=new Map(), bids=new Set()
@@ -74,6 +75,7 @@ pg.Pool.prototype.connect=async function(){
  let reserved
  return {release,async query(sql,args){
    if(sql.includes('auction_bid_requests')){
+     if(busyBid){busyBid=false;throw new Error('(EMAXCONNSESSION) max clients reached in session mode')}
      const key=args.join('/')
      if(delayedBid){delayedBid=false;await sleep(1200)}
      const locked=await query(sql,args)
@@ -429,9 +431,11 @@ try {
  await identical()
  const bid=()=>({type:'bid',code,id:crypto.randomUUID(),version:rooms.get(code).version})
  const first=bid()
+ busyBid=true
  const started=Date.now()
  await a.act(first);await identical()
  assert.equal(rooms.get(code).bid.amount,200)
+ assert.equal(rooms.get(code).bidHistory.length,1)
  console.log('PASS opening 200 broadcast',Date.now()-started,'ms')
  await a.act(first);assert.equal(bids.size,1)
  await b.act({...bid(),increase:10});await identical()
@@ -514,6 +518,7 @@ try {
  for(const p of abc)await until(()=>p.run('!!document.querySelector(".result.sold")'))
  assert.equal(rooms.get(code).teams.CSK.purse,330-price)
  assert.equal(rooms.get(code).teams.CSK.squad.length,1)
+ assert(await a.run('document.querySelector(".lot-results summary").textContent==="Lot results (1)"'))
  console.log('PASS sale and single purse deduction')
  for(const p of abc)assert(await p.run('getComputedStyle(document.querySelector(".result.sold")).animationName.includes("sold-reveal")'))
  console.log('PASS SOLD animation CSS on three browsers')
@@ -540,6 +545,7 @@ try {
  console.log('PASS tab closed and reopened with saved account and room')
  await until(()=>rooms.get(code).phase==='unsold',10000)
  for(const p of abc)await until(()=>p.run('!!document.querySelector(".result.unsold")'))
+ assert(await a.run('document.querySelector(".lot-results summary").textContent==="Lot results (2)"'))
  for(const p of abc)assert(await p.run('getComputedStyle(document.querySelector(".result.unsold")).animationName.includes("score-tick")'))
  console.log('PASS UNSOLD animation CSS on three browsers')
  await fresh(2)

@@ -14,7 +14,12 @@ import { assignLobbyTeams, resultDurationMs, advance, biddingDeadline, bidIncrem
 const config = z.object({
   DATABASE_URL: z.string().min(1), PORT: z.coerce.number().default(3000)
 }).parse(process.env)
-const db = new pg.Pool({ connectionString: config.DATABASE_URL, connectionTimeoutMillis: 7000,
+// All transactions are pinned to one client. Avoid holding scarce Supavisor session slots.
+const databaseUrl = new URL(config.DATABASE_URL)
+if (databaseUrl.hostname.endsWith('.pooler.supabase.com') && databaseUrl.port === '5432') {
+  databaseUrl.port = '6543'
+}
+const db = new pg.Pool({ connectionString: databaseUrl.href, max: process.env.VERCEL ? 2 : 5, connectionTimeoutMillis: 5000,
   statement_timeout: 8000, query_timeout: 10000, idle_in_transaction_session_timeout: 10000 })
 db.on('error', error => console.error('Idle database connection failed', error.message))
 const app = express()
@@ -89,8 +94,31 @@ type BidKey = { uid: string; id: string }
 type Mutation = (room: Room, client: pg.PoolClient, now: number) => Promise<boolean>
 const tails = new Map<string, Promise<void>>()
 const publishedDeadline = new Map<string, number>()
+let clockOffset = 0
+async function alignClock() {
+  const sent = Date.now()
+  const {rows:[sample]} = await db.query('select clock_timestamp() as now')
+  const offset = sample.now.getTime() - Math.round((sent + Date.now()) / 2)
+  clockOffset = Math.abs(offset) > 1000 ? offset : 0
+}
+const auctionNow = () => Date.now() + clockOffset
+
+function temporaryDatabaseError(error: unknown) {
+  return error instanceof Error && (/EMAXCONNSESSION|too many clients|connection terminated unexpectedly/i.test(error.message) ||
+    ['53300','40001','40P01','ECONNRESET','EPIPE'].includes(String((error as NodeJS.ErrnoException).code)))
+}
 function mutate(code: string, apply: Mutation, bid?: BidKey) {
-  const next = (tails.get(code) ?? Promise.resolve()).then(() => commitRoom(code, apply, bid))
+  const next = (tails.get(code) ?? Promise.resolve()).then(async () => {
+    // Keep the original place in the room queue and reuse the same reservation on retry.
+    const started = performance.now()
+    for (let attempt=0; ; attempt++) {
+      try { return await commitRoom(code, apply, bid) }
+      catch (error) {
+        if (!bid || !temporaryDatabaseError(error) || attempt >= 2 || performance.now()-started > 2500) throw error
+        await new Promise(resolve=>setTimeout(resolve,150 * (attempt+1)))
+      }
+    }
+  })
   const tail = next.then(cleanup, cleanup)
   tails.set(code, tail)
   function cleanup() {
@@ -115,7 +143,7 @@ async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
     const room = row.rows[0].state
     const previousPhase = room.phase
     const previousDeadline = room.deadline
-    const now = Date.now()
+    const now = auctionNow()
     // An exit can also call advance(). Protect that path as well as the deadline worker.
     if (room.deadline !== null) {
       room.deadline = Math.max(room.deadline, publishedDeadline.get(code) ?? 0)
@@ -123,7 +151,7 @@ async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
     const changed = row.rows[0].reserved === false ? false : await apply(room, client, now)
     if (changed && room.deadline !== null &&
         (room.phase !== previousPhase || (room.phase === 'bidding' && room.deadline !== previousDeadline))) {
-      room.deadline = room.phase === 'bidding' ? biddingDeadline(room, Date.now()) : Date.now() + resultDurationMs
+      room.deadline = room.phase === 'bidding' ? biddingDeadline(room, auctionNow()) : auctionNow() + resultDurationMs
     }
     if (changed) {
       room.version++
@@ -132,7 +160,7 @@ async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
     }
     return { room, changed, previousPhase }
   })
-  const serverTime = Date.now()
+  const serverTime = auctionNow()
   if (result.changed) {
     const room = result.room
     // Anchor newly opened phases to the instant the committed state is published.
@@ -159,7 +187,7 @@ async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
       io.to('account:' + id).emit('auction:complete', result.room)
     }
   }
-  return { ...result.room, serverTime: Date.now() }
+  return { ...result.room, serverTime: auctionNow() }
 }
 
 io.on('connection', socket => {
@@ -188,7 +216,8 @@ io.on('connection', socket => {
         } catch (error) {
           if (!(error instanceof RuleError || error instanceof z.ZodError)) console.error(error)
           reply({ error: error instanceof RuleError ? error.message :
-            error instanceof z.ZodError ? 'Check the submitted values.' : 'The server could not save that action.' })
+            error instanceof z.ZodError ? 'Check the submitted values.' :
+            temporaryDatabaseError(error) ? 'Database busy. Check the current price and try again.' : 'The server could not save that action.' })
         }
       }
       // A sync read cannot delay admission of a bid for an already subscribed room.
@@ -236,7 +265,7 @@ io.on('connection', socket => {
     if (row.snapshot && row.snapshot.deadline !== null) {
       row.snapshot.deadline = Math.max(row.snapshot.deadline, publishedDeadline.get(code) ?? 0)
     }
-    return { snapshot: row.snapshot, serverTime: Date.now() }
+    return { snapshot: row.snapshot, serverTime: auctionNow() }
   })
 
   handle('deleteRoom', async data => {
@@ -303,7 +332,7 @@ io.on('connection', socket => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
         const candidate: Room = {
-          liveMatch,
+          ...(liveMatch ? {liveMatch} : {}),
           code, name: input.name, host: uid, creator: uid, limit: input.limit, capacity: 1, squadLimit: input.squadLimit, budget: input.budget,
           bidSeconds: input.bidSeconds, members: { [uid]: { name: input.manager, teamName: input.teamName, ready: false } }, teams: {},
           pool: [], index: 0, version: 0, phase: 'waiting', deadline: null, bid: null
@@ -319,7 +348,7 @@ io.on('connection', socket => {
   })
 
   handle('action', async data => {
-    const receivedAt = Date.now()
+    const receivedAt = auctionNow()
     if (data && typeof data === 'object' && 'type' in data && data.type === 'bid' &&
         'increase' in data && typeof data.increase === 'number' && data.increase <= 0) {
       throw new RuleError('Bid too low. Choose a positive increase.')
@@ -477,9 +506,9 @@ const worker = setInterval(async () => {
   if (ticking || (onVercel && !io.engine.clientsCount)) return
   ticking = true
   try {
-    const { rows } = await db.query('select code from public.auction_rooms where deadline <= $1 order by deadline limit 100', [new Date()])
+    const { rows } = await db.query('select code from public.auction_rooms where deadline <= $1 order by deadline limit 100', [new Date(auctionNow())])
     await Promise.allSettled(rows.map(async ({ code }) => {
-      if ((publishedDeadline.get(code) ?? 0) > Date.now()) return
+      if ((publishedDeadline.get(code) ?? 0) > auctionNow()) return
       try { await mutate(code, async (room, _client, now) => advance(room, now)) }
       catch (error) { console.error('Auction transition failed', code, error) }
     }))
@@ -488,6 +517,7 @@ const worker = setInterval(async () => {
 }, 250)
 worker.unref()
 if (!onVercel) {
+  await alignClock()
   await recoverAuctions()
   await db.query('select 1 from public.auction_rooms limit 1')
   server.listen(config.PORT, process.env.AUCTION_BIND_HOST, () => console.log('IPL Auction listening on port', config.PORT))

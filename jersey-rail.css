@@ -70,3 +70,11 @@ dialog.kit-roster {
   .kit-roster.returning .roster-list,.kit-roster.returning::backdrop {animation:roster-open .34s ease-in reverse forwards}
   @keyframes roster-open {from {opacity:0;translate:0 12px}}
 }
+
+.kit-roster .roster-photo {
+  flex:0 0 44px;height:44px;display:grid;place-items:center;
+  border-radius:50%;overflow:hidden;background:#fff2ba;color:#282411;
+  box-shadow:0 0 0 1px var(--line);font-size:14px;font-weight:700;
+}
+.roster-photo img {width:44px;height:44px;object-fit:cover;object-position:center 25%}
+.kit-roster li > div {flex:1;min-width:0;overflow-wrap:anywhere}

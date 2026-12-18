@@ -42,6 +42,21 @@ async function authRequest(mode: string, body?: object): Promise<{ user: User | 
   return result
 }
 
+function LotResults({room}: {room:Room}) {
+  const count = room.index + Number(room.phase === 'sold' || room.phase === 'unsold')
+  const sales = new Map<string,string>()
+  for (const [team, squad] of Object.entries(room.teams)) {
+    const name = room.members[squad.captain]?.teamName || team
+    for (const player of squad.squad) sales.set(player.id, name+' · '+money(player.price))
+  }
+  return <details className="lot-results">
+    <summary>Lot results ({count})</summary>
+    <ul>{room.pool.slice(0,count).reverse().map(player =>
+      <li key={player.id}>{player.name} · {sales.get(player.id) ?? 'Unsold'}</li>
+    )}</ul>
+  </details>
+}
+
 function App() {
   const navigate = useNavigate()
   const { pathname: rawPath, search, state } = useLocation()
@@ -732,6 +747,7 @@ function App() {
             </div>}
         </section>
         <section className="panel"><h2>Team Squads</h2>
+          <LotResults room={room}/>
           <details><summary>Bid history</summary>
             <ol>{room.bidHistory?.map((entry, i) => <li key={i}>{room.pool[entry.lot]?.name} / {room.members[room.teams[entry.team]!.captain]?.teamName || entry.team} / {money(entry.amount)}</li>)}</ol>
           </details>
