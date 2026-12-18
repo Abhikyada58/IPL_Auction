@@ -43,6 +43,21 @@ async function authRequest(mode: string, body?: object): Promise<{ user: User | 
   return result
 }
 
+function LotResults({room}: {room:Room}) {
+  const count = room.index + Number(room.phase === 'sold' || room.phase === 'unsold')
+  const sales = new Map<string,string>()
+  for (const [team, squad] of Object.entries(room.teams)) {
+    const name = room.members[squad.captain]?.teamName || team
+    for (const player of squad.squad) sales.set(player.id, name+' · '+money(player.price))
+  }
+  return <details className="lot-results">
+    <summary>Lot results ({count})</summary>
+    <ul>{room.pool.slice(0,count).reverse().map(player =>
+      <li key={player.id}>{player.name} · {sales.get(player.id) ?? 'Unsold'}</li>
+    )}</ul>
+  </details>
+}
+
 function App() {
   const navigate = useNavigate()
   const { pathname: rawPath, search, state } = useLocation()
@@ -369,7 +384,7 @@ function App() {
   const player = room?.pool[room.index]
   const remaining = room?.phase === 'paused' ? room.remainingMs ?? 0 : (localDeadline.current ?? now) - now
   const seconds = Math.max(0, Math.min(room?.bidSeconds ?? bidTimer.default, Math.ceil(remaining / 1000)))
-  const hostControl = (type:'pause'|'resume'|'sold'|'unsold') => {
+  const hostControl = (type:'pause'|'resume') => {
     if (room && ready && !pending) action(type,{lot:room.index,version:room.version})
   }
 
@@ -381,7 +396,7 @@ function App() {
   const skipCount = room?.skipped?.filter(id => !room.members[id]?.exited).length ?? 0
   const bidBlock = !ready ? 'Reconnecting to the auction.' :
     room?.phase === 'paused' ? 'Auction paused. The remaining time is frozen.' :
-    room?.phase === 'closed' ? 'Bidding closed. Waiting for the auctioneer.' :
+    room?.phase === 'closed' ? 'Finalizing the result…' :
     !seconds ? 'Bidding has closed for this lot.' :
     !member ? 'Watching live. Only registered teams can bid.' :
     !myTeam ? 'Join a team before bidding.' :
@@ -537,7 +552,7 @@ function App() {
     const exited=manager?.exited && isLiveAuction(item)
     const complete=item.phase==='complete'
     const rankings=complete && !detail && !!manager
-    const status=complete?'Auction complete':inLobby(item)?'Waiting lobby':exited?'Exited':item.phase==='paused'?'Paused':item.phase==='closed'?'Awaiting decision':'Live auction'
+    const status=complete?'Auction complete':inLobby(item)?'Waiting lobby':exited?'Exited':item.phase==='paused'?'Paused':item.phase==='closed'?'Finalizing':'Live auction'
     const path='/teams/'+item.code
     return <article key={item.code} className="cv-card">
       <div className="cv-row"><span className="cv-status" data-live={!exited && isLiveAuction(item)}>{status}</span><small>{item.liveMatch && item.liveMatch.home+" vs "+item.liveMatch.away+" · "}Room {item.code}</small></div>
@@ -724,7 +739,9 @@ function App() {
         </div>
       </section> : room.phase !== 'complete' && <div className="grid auction">
         <section className="stage">
-            <div className="auction-header"><p className="eyebrow">LOT {room.index + 1} / {room.pool.length}</p>
+            <div className="auction-header"><p className="eyebrow">
+              {room.roundTwoStart == null ? 'Round 1' : 'Round 2 · Unsold players'} · LOT {room.index + 1 - (room.roundTwoStart ?? 0)} / {room.pool.length - (room.roundTwoStart ?? 0)}
+            </p>
               <span className="live-state" data-live={room.phase === 'bidding' && seconds>0}>{room.bidSeconds ?? bidTimer.default}s per player · {room.phase === 'bidding' ? (seconds ? 'Live bidding' : 'Closed') : room.phase.toUpperCase()}</span></div>
             {player && <PlayerCard key={player.id} player={player} rules={rules} revision={fantasyRevision}/>}
             {(room.phase === 'bidding' || room.phase === 'paused' || room.phase === 'closed') ? <>
@@ -748,12 +765,9 @@ function App() {
                   </OriginButton>
                 })}
               </div>
-              {room.host===uid && <div className="auctioneer controls" aria-label="Auctioneer controls">
+              {room.host===uid && (room.phase==='paused' || seconds>0) && <div className="auctioneer controls" aria-label="Auctioneer controls">
                 <strong>Auctioneer</strong>
-                {room.phase==='closed' ? <>
-                  <OriginButton className="primary" disabled={!room.bid || !ready || pending} onClick={()=>hostControl('sold')}>Mark SOLD</OriginButton>
-                  <OriginButton disabled={!ready || pending} onClick={()=>hostControl('unsold')}>Mark UNSOLD</OriginButton>
-                </> : room.phase==='paused' ?
+                {room.phase==='paused' ?
                   <OriginButton disabled={!ready || pending} onClick={()=>hostControl('resume')}>Resume</OriginButton> :
                   <OriginButton disabled={!seconds || !ready || pending} onClick={()=>hostControl('pause')}>Pause</OriginButton>}
               </div>}
@@ -769,9 +783,9 @@ function App() {
             </div>}
         </section>
         <section className="panel"><h2>Team Squads</h2>
-          <details><summary>Lot results ({room.results?.length ?? 0})</summary>
-            <ol>{room.results?.map(r=><li key={r.lot}>{room.pool[r.lot]?.name} · {r.outcome.toUpperCase()} {r.team && (room.members[room.teams[r.team]!.captain]?.teamName || r.team)} {r.price!=null && money(r.price)}</li>)}</ol>
-          </details>
+          {room.results?.length ? <details className="lot-results"><summary>Lot results ({room.results?.length ?? 0})</summary>
+            <ol>{room.results?.map(r=><li key={r.lot}>{room.roundTwoStart != null && r.lot >= room.roundTwoStart && 'R2 · '}{room.pool[r.lot]?.name} · {r.outcome.toUpperCase()} {r.team && (room.members[room.teams[r.team]!.captain]?.teamName || r.team)} {r.price!=null && money(r.price)}</li>)}</ol>
+          </details> : <LotResults room={room}/>}
           <details><summary>Bid history</summary>
             <ol className="bid-history">{room.bidHistory?.map((entry, i) => <li key={i}>{room.pool[entry.lot]?.name} / {room.members[room.teams[entry.team]!.captain]?.teamName || entry.team} / {money(entry.amount)}</li>)}</ol>
           </details>

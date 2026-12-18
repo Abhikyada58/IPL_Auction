@@ -18,6 +18,7 @@ export type Room = {
   skipped?: string[];
   highestBidder?: string;
   remainingMs?: number
+  roundTwoStart?: number
   results?: { lot:number; outcome:'sold'|'unsold'; team?:Franchise; price?:number; at:number }[]
   bidHistory?: { lot: number; team: Franchise; amount: number; at: number; bidder?:string }[];
   pool: Player[]; index: number; version: number;
@@ -114,12 +115,15 @@ export function advance(room: Room, now: number) {
     delete room.remainingMs
     return true
   }
+  // Also finish lots left awaiting a manual decision by earlier servers.
+  if (room.phase === 'closed' || (room.phase === 'bidding' && room.deadline !== null && now >= room.deadline)) {
+    room.phase = 'closed'
+    const error = decide(room, room.bid ? 'sold' : 'unsold', now)
+    if (error) throw new Error(error)
+    return true
+  }
   if (room.deadline === null || now < room.deadline) return false
   switch (room.phase) {
-    case 'bidding':
-      room.phase = 'closed'
-      room.deadline = null
-      break
     case 'sold':
     case 'unsold':
       room.phase = 'transition'
@@ -127,6 +131,16 @@ export function advance(room: Room, now: number) {
       break
     case 'transition': {
       const allFull = Object.values(room.members).every(m => m.exited || squadFull(room,m.team))
+      if (!allFull && room.roundTwoStart == null && room.index + 1 === room.pool.length) {
+        // Append so result and bid history indexes still identify their original lots.
+        // Squad ownership also covers older auctions with incomplete result logs.
+        const sold = new Set(Object.values(room.teams).flatMap(team => team.squad.map(p => p.id)))
+        const unsold = room.pool.filter(player => !sold.has(player.id))
+        if (unsold.length) {
+          room.roundTwoStart = room.pool.length
+          room.pool.push(...unsold)
+        }
+      }
       room.index = allFull ? room.pool.length : room.index + 1
       room.bid = null
       delete room.highestBidder

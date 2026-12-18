@@ -34,8 +34,9 @@ export function AuctionGuide(){
         <ol>
           <li><strong>Choose your franchise</strong>Every manager must pick a team and mark themselves ready before the host can start.</li>
           <li><strong>Bid within your purse</strong>Raise the base price or current bid by {bidIncrements.map(n=>'₹'+n+' L').join(', ')}. Your team cannot outbid itself.</li>
-          <li><strong>Skip a player</strong>Skipping ends your bidding for that player. The highest bidder cannot withdraw.</li>
-          <li><strong>Win the bid</strong>Each bid resets the clock. At zero, the host marks the player sold to the highest bidder or unsold. Only a sale reduces the purse.</li>
+          <li><strong>Skip a player</strong>The highest bidder cannot skip. When the last eligible opponent skips, the highest bidder wins immediately. If everyone skips without a bid, the player goes unsold.</li>
+          <li><strong>Win the bid</strong>Each bid resets the clock. At zero, the highest bidder wins automatically. Without a bid, the player goes unsold. Only a sale reduces the purse.</li>
+          <li><strong>Second round</strong>Unsold players return once at their original base price if squad slots remain. Teams keep their players and remaining purse.</li>
         </ol>
       </article>}
       {selected==='points' && <article>

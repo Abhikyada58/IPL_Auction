@@ -14,7 +14,12 @@ import { assignLobbyTeams, decide, advance, biddingDeadline, bidIncrements, bidT
 const config = z.object({
   DATABASE_URL: z.string().min(1), PORT: z.coerce.number().default(3000)
 }).parse(process.env)
-const db = new pg.Pool({ connectionString: config.DATABASE_URL, connectionTimeoutMillis: 7000,
+// All transactions are pinned to one client. Avoid holding scarce Supavisor session slots.
+const databaseUrl = new URL(config.DATABASE_URL)
+if (databaseUrl.hostname.endsWith('.pooler.supabase.com') && databaseUrl.port === '5432') {
+  databaseUrl.port = '6543'
+}
+const db = new pg.Pool({ connectionString: databaseUrl.href, max: process.env.VERCEL ? 2 : 5, connectionTimeoutMillis: 5000,
   statement_timeout: 8000, query_timeout: 10000, idle_in_transaction_session_timeout: 10000 })
 db.on('error', error => console.error('Idle database connection failed', error.message))
 const app = express()
@@ -46,7 +51,7 @@ const actions = z.discriminatedUnion('type', [
   z.object({ type: z.literal('team'), code: codeSchema, team: z.enum(franchises) }),
   z.object({ type: z.literal('ready'), code: codeSchema, ready: z.boolean() }),
   z.object({ type: z.literal('start'), code: codeSchema }),
-  ...(['pause','resume','sold','unsold'] as const).map(type => z.object({
+  ...(['pause','resume'] as const).map(type => z.object({
     type:z.literal(type), code:codeSchema, lot:int(0,Number.MAX_SAFE_INTEGER), version:int(0,Number.MAX_SAFE_INTEGER)
   })),
   z.object({ type: z.literal('skip'), code: codeSchema, lot: int(0, Number.MAX_SAFE_INTEGER) }),
@@ -116,8 +121,22 @@ async function relayChanges() {
   for (const row of rows) publish(row.state,row.sampled.getTime())
 }
 
+function temporaryDatabaseError(error: unknown) {
+  return error instanceof Error && (/EMAXCONNSESSION|too many clients|connection terminated unexpectedly/i.test(error.message) ||
+    ['53300','40001','40P01','ECONNRESET','EPIPE'].includes(String((error as NodeJS.ErrnoException).code)))
+}
 function mutate(code: string, apply: Mutation, bid?: BidKey) {
-  const next = (tails.get(code) ?? Promise.resolve()).then(() => commitRoom(code, apply, bid))
+  const next = (tails.get(code) ?? Promise.resolve()).then(async () => {
+    // Keep the original place in the room queue and reuse the same reservation on retry.
+    const started = performance.now()
+    for (let attempt=0; ; attempt++) {
+      try { return await commitRoom(code, apply, bid) }
+      catch (error) {
+        if (!bid || !temporaryDatabaseError(error) || attempt >= 2 || performance.now()-started > 2500) throw error
+        await new Promise(resolve=>setTimeout(resolve,150 * (attempt+1)))
+      }
+    }
+  })
   const tail = next.then(cleanup, cleanup)
   tails.set(code, tail)
   function cleanup() {
@@ -149,10 +168,23 @@ async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
       await client.query('update public.auction_rooms set state = $2, deadline = $3 where code = $1',
         [code, room, room.deadline === null ? null : new Date(room.deadline)])
     }
-    return { room, changed }
+    return { room, changed, serverTime: now }
   })
-  if (result.changed) publish(result.room, Date.now())
-  return { ...result.room, serverTime: Date.now() }
+  if (result.changed) publish(result.room, result.serverTime)
+  return { ...result.room, serverTime: result.serverTime }
+}
+
+// Settle early under the same room lock used for timer expiry.
+function settleSkippedLot(room: Room, now: number) {
+  if (room.phase !== 'bidding' || !room.skipped?.length) return
+  const challenger = Object.entries(room.members).some(([id, member]) =>
+    member.team && member.team !== room.bid?.team && !member.exited &&
+    !room.skipped?.includes(id) && !squadFull(room, member.team) &&
+    (room.teams[member.team]?.purse ?? 0) >= nextBid(room, 1))
+  if (challenger) return
+  room.phase = 'closed'
+  const error = decide(room, room.bid ? 'sold' : 'unsold', now)
+  if (error) throw new RuleError(error)
 }
 
 io.on('connection', socket => {
@@ -181,7 +213,8 @@ io.on('connection', socket => {
         } catch (error) {
           if (!(error instanceof RuleError || error instanceof z.ZodError)) console.error(error)
           reply({ error: error instanceof RuleError ? error.message :
-            error instanceof z.ZodError ? 'Check the submitted values.' : 'The server could not save that action.' })
+            error instanceof z.ZodError ? 'Check the submitted values.' :
+            temporaryDatabaseError(error) ? 'Database busy. Check the current price and try again.' : 'The server could not save that action.' })
         }
       }
       // A sync read cannot delay admission of a bid for an already subscribed room.
@@ -225,6 +258,11 @@ io.on('connection', socket => {
         await socket.leave(code)
         return { removed: true }
       }
+    }
+    if (row.snapshot?.phase === 'closed') {
+      const snapshot = await mutate(code, async (room, _client, now) =>
+        room.phase === 'closed' && advance(room, now))
+      return {snapshot, serverTime:snapshot.serverTime}
     }
     return { snapshot: row.snapshot, serverTime: row.sampled.getTime() }
   })
@@ -293,7 +331,7 @@ io.on('connection', socket => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
         const candidate: Room = {
-          liveMatch,
+          ...(liveMatch ? {liveMatch} : {}),
           code, name: input.name, host: uid, creator: uid, limit: input.limit, capacity: 1, squadLimit: input.squadLimit, budget: input.budget,
           bidSeconds: input.bidSeconds, members: { [uid]: { name: input.manager, teamName: input.teamName, ready: false } }, teams: {},
           pool: [], index: 0, version: 0, phase: 'waiting', deadline: null, bid: null
@@ -356,7 +394,7 @@ io.on('connection', socket => {
         return true
       }
       requireRule(member && !member.exited, 'Join the room before taking an auction action.')
-      if (action.type === 'sold' || action.type === 'unsold' || action.type === 'pause' || action.type === 'resume') {
+      if (action.type === 'pause' || action.type === 'resume') {
         requireRule(room.host === uid, 'Only the auctioneer can do this.')
         requireRule(action.version === room.version && action.lot === room.index, 'Auction changed. Check the current lot.')
         if (action.type === 'pause') {
@@ -364,14 +402,11 @@ io.on('connection', socket => {
           room.remainingMs = room.deadline - now
           room.deadline = null
           room.phase = 'paused'
-        } else if (action.type === 'resume') {
+        } else {
           requireRule(room.phase === 'paused' && room.remainingMs && room.remainingMs > 0, 'Auction is not paused.')
           room.deadline = now + room.remainingMs
           delete room.remainingMs
           room.phase = 'bidding'
-        } else {
-          const error = decide(room,action.type,now)
-          if (error) throw new RuleError(error)
         }
         return true
       }
@@ -384,6 +419,7 @@ io.on('connection', socket => {
         requireRule(!holdsHighestBid(room, uid), 'Your highest bid is committed.')
         room.skipped ??= []
         room.skipped.push(uid)
+        settleSkippedLot(room, now)
         return true
       }
       if (action.type === 'bid') {
@@ -404,6 +440,7 @@ io.on('connection', socket => {
         room.bidHistory.push({ lot: room.index, team: member.team, bidder: uid, amount, at: now })
         room.highestBidder = uid
         room.deadline = biddingDeadline(room, now)
+        settleSkippedLot(room, now)
         return true
       }
       requireRule(inLobby(room), 'The lobby is locked.')
@@ -470,12 +507,12 @@ io.on('connection', socket => {
 })
 
 async function recoverAuctions() {
-  // Recover previously abandoned auctions without waiting for their next deadline.
-  const abandoned = await db.query(`select code from public.auction_rooms
-    where state->>'phase' not in ('waiting','ready','complete')
+  // Legacy closed lots and abandoned auctions may have no deadline to wake the worker.
+  const pending = await db.query(`select code from public.auction_rooms
+    where state->>'phase' = 'closed' or (state->>'phase' not in ('waiting','ready','complete')
     and not exists (select 1 from jsonb_each(state->'members') m
-      where m.value->>'exited' is distinct from 'true')`)
-  for (const {code} of abandoned.rows) {
+      where m.value->>'exited' is distinct from 'true'))`)
+  for (const {code} of pending.rows) {
     await mutate(code, async (room, _client, now) => advance(room, now))
   }
 }
