@@ -5,6 +5,7 @@ import { rateLimit } from 'express-rate-limit'
 import type pg from 'pg'
 import type { Server } from 'socket.io'
 import { z } from 'zod'
+import { createTransport } from 'nodemailer'
 
 const deriveKey = promisify(scrypt)
 const cookie = 'cricverse_session'
@@ -52,7 +53,9 @@ export function installAuth(app: Express, io: Server, db: pg.Pool) {
       const input = credentials.shape.email.safeParse(req.body?.email)
       if (!input.success) { res.status(400).json({error:'Enter a valid email address.'}); return }
       const { RESEND_API_KEY, RESET_FROM_EMAIL } = process.env
-      if (!RESEND_API_KEY || !RESET_FROM_EMAIL) {
+      const gmail = RESET_FROM_EMAIL?.toLowerCase().endsWith('@gmail.com')
+      const appPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '')
+      if (!RESET_FROM_EMAIL || !(gmail ? appPassword : RESEND_API_KEY)) {
         res.status(503).json({error:'Password reset email is not configured. Contact the site administrator.'})
         return
       }
@@ -64,13 +67,26 @@ export function installAuth(app: Express, io: Server, db: pg.Pool) {
         returning id`,[input.data,hash])
       if (result.rowCount) {
         try {
-          const sent = await fetch('https://api.resend.com/emails',{
-            method:'POST', signal:AbortSignal.timeout(8000),
-            headers:{Authorization:'Bearer '+RESEND_API_KEY,'Content-Type':'application/json'},
-            body:JSON.stringify({from:RESET_FROM_EMAIL,to:[input.data],subject:'Reset your IPL Auction password',
-              text:'Your password reset code is '+code+'. It expires in 15 minutes. Do not share it. If you did not request this, ignore this email.'})
-          })
-          if (!sent.ok) throw Error()
+          const message = {
+            to: input.data,
+            subject: 'Reset your IPL Auction password',
+            text: 'Your password reset code is '+code+'. It expires in 15 minutes. Do not share it. If you did not request this, ignore this email.'
+          }
+          if (gmail) {
+            const smtp = createTransport({
+              host:'smtp.gmail.com', port:465, secure:true,
+              auth:{user:RESET_FROM_EMAIL, pass:appPassword},
+              connectionTimeout:8000, greetingTimeout:8000, socketTimeout:10000
+            })
+            await smtp.sendMail({...message, from:{name:'IPL Auction 2027', address:RESET_FROM_EMAIL}})
+          } else {
+            const sent = await fetch('https://api.resend.com/emails',{
+              method:'POST', signal:AbortSignal.timeout(8000),
+              headers:{Authorization:'Bearer '+RESEND_API_KEY,'Content-Type':'application/json'},
+              body:JSON.stringify({...message,from:RESET_FROM_EMAIL})
+            })
+            if (!sent.ok) throw Error()
+          }
         } catch {
           console.error('Password reset email delivery failed')
           await db.query('update public.cricverse_accounts set reset_digest=null,reset_expires=null where id=$1 and reset_digest=$2',[result.rows[0].id,hash])
