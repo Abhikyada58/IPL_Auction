@@ -581,7 +581,8 @@ function App() {
         navigate('/teams')
         return
       }
-      navigate((mode==='close'?'/':mode==='register'?'/signup':'/login')+search)
+      if(mode==='close') navigate('/',{replace:true})
+      else navigate((mode==='register'?'/signup':'/login')+search)
     }}>
     {pathname==='/login' && (recovery==='request'||recovery==='verify') ?
       <form id="account" key={recovery} onSubmit={event=>{

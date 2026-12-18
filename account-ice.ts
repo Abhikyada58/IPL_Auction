@@ -114,11 +114,12 @@ export function breakIce(dialog:HTMLElement){
   canvas.className='ice-break'
   canvas.setAttribute('aria-hidden','true')
   document.body.append(canvas)
-  const start=performance.now()
+  let start: number | undefined
   function draw(now:number){
     if(!ctx)return
+    start ??= now
     const t=(now-start)/1000
-    if(t>=1.25){canvas.remove();return}
+    if(t>=1.2){canvas.remove();return}
     ctx.clearRect(0,0,w,h)
     if(crystals && t<.65){
       ctx.globalAlpha=Math.max(0,1-t/.65)
@@ -126,7 +127,7 @@ export function breakIce(dialog:HTMLElement){
       ctx.globalAlpha=1
     }
     for(const p of pieces){
-      const k=Math.min(1,Math.max(0,(t-.32-p.delay*.29)/.7))
+      const k=Math.min(1,Math.max(0,(t-.14-p.delay*.25)/.8))
       ctx.save()
       ctx.translate(p.cx+(p.cx-x)*k*.7,p.cy+(p.cy-y)*k*.5+h*k*k)
       ctx.rotate(p.spin*k)
@@ -135,7 +136,7 @@ export function breakIce(dialog:HTMLElement){
       const inside= p.cx>rect.left && p.cx<rect.right && p.cy>rect.top && p.cy<rect.bottom
       ctx.fillStyle='rgba(221,239,255,'+(inside ? .92:.28+p.shade*.38)+')'
       ctx.fill(p.path)
-      if(t>p.delay*.39){
+      if(t>p.delay*.24){
         ctx.strokeStyle='#7692ad99'
         ctx.stroke(p.path)
         ctx.translate(1,1)
@@ -146,5 +147,5 @@ export function breakIce(dialog:HTMLElement){
     }
     requestAnimationFrame(draw)
   }
-  draw(start)
+  requestAnimationFrame(draw)
 }
