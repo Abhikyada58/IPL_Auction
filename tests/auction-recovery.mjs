@@ -98,8 +98,7 @@ if (process.send) {
     const {code}=await ok(host,'create',{manager:'Host',name:'Test',limit:guests.length+1,budget:500,bidSeconds:25})
     for(const g of guests)await act(g,code,'join',{name:'Guest'})
     for(const g of [host,...guests])await act(g,code,'ready',{ready:true})
-    await act(host,code,'start')
-    return waitFor(host,r=>r.code===code && r.phase==='bidding')
+    return act(host,code,'start')
   }
   async function waitFor(s,condition){
     for(let i=0;i<420;i++){

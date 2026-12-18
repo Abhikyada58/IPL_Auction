@@ -13,7 +13,7 @@ import { FranchisePicker } from './franchise-picker'
 import { AdminPanel, fantasyRequest, RoomStandings, Rules } from './fantasy-ui'
 import type { ScoringRule } from './fantasy'
 import { PlayerCard } from './game-ui'
-import { AuctionHall, LotReveal } from './lot-reveal'
+import { LotReveal } from './lot-reveal'
 import { TeamBadge } from './team-badge'
 import '@fontsource-variable/sora'
 import '@fontsource-variable/plus-jakarta-sans'
@@ -739,7 +739,6 @@ function App() {
             !lobbyReady(room)} onClick={() => action('start')}>Start Auction</OriginButton>}
         </div>
       </section> : room.phase !== 'complete' && <div className="grid auction">
-        {room.phase==='intro' && <AuctionHall deadline={room.deadline!} offset={clock.current?.offset ?? ((latest.current?.snapshot.serverTime ?? Date.now()) - (latest.current?.receivedAt ?? performance.now()))}/>}
         <section className="stage">
             <div className="auction-header"><p className="eyebrow">
               {room.roundTwoStart == null ? 'Round 1' : 'Round 2 · Unsold players'} · LOT {room.index + 1 - (room.roundTwoStart ?? 0)} / {room.pool.length - (room.roundTwoStart ?? 0)}
@@ -783,7 +782,7 @@ function App() {
                 <span role="status">{skipCount}/{participantCount} skipped{committedBid && ' · Your highest bid is committed'}</span>
               </div>
               {bidBlock && <p className="bid-status" role="status">{bidBlock}</p>}
-            </> : room.phase==='intro' ? <p role="status">Opening bids shortly</p> : <div className={'result ' + room.phase} role="status">
+            </> : <div className={'result ' + room.phase} role="status">
               <strong>{room.phase==='transition' ? 'Moving on…' : room.phase.toUpperCase()}</strong>
               {room.phase==='sold' && room.bid && <span><TeamBadge team={room.bid.team} name={room.members[room.teams[room.bid.team]!.captain]?.teamName}/> {money(room.bid.amount)}</span>}
             </div>}

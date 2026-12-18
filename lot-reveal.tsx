@@ -1,23 +1,7 @@
 import {useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
-import {introDurationMs,type Player} from './auction'
+import type {Player} from './auction'
 import './lot-reveal.css'
-
-export function AuctionHall({deadline,offset}:{deadline:number;offset:number}){
-  const [still,setStill]=useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [elapsedMs]=useState(()=>Math.max(0,performance.now()+offset-deadline+introDurationMs))
-  return createPortal(<div style={{animationDuration:introDurationMs+'ms',animationDelay:-elapsedMs+'ms'}} className="auction-hall" role="status" aria-label="Auction Hall. Bidding starts shortly.">
-    {still ? <strong>Auction Hall</strong> :
-      <video poster="/auction-hall.webp" muted playsInline autoPlay src="/auction-hall.mp4" onError={()=>setStill(true)}
-        onLoadedMetadata={e=>{
-          const video=e.currentTarget
-          const elapsed=(performance.now()+offset-deadline+introDurationMs)/1000
-          if(elapsed>.18)video.currentTime=Math.min(elapsed,video.duration-.08)
-          video.play().catch(()=>{if(video.isConnected)setStill(true)})
-        }}/>}
-    <span>Opening bids shortly</span>
-  </div>,document.body)
-}
 
 type Props = {player:Player; outcome:'sold'|'unsold'; team?:string; price?:string}
 
