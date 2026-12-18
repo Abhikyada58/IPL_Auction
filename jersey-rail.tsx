@@ -80,38 +80,26 @@ function useHangerMotion(selected?: Franchise) {
   return rail
 }
 
-export function JerseyRail(){
+export function JerseyRail({onTeam}:{onTeam:(team:Franchise,source:HTMLElement)=>void}){
   const [selected, select] = useState<Franchise>()
   const rail = useHangerMotion(selected)
-  const [back, flip] = useState(false)
-  function face(team?:Franchise){
-    select(team)
-    flip(false)
-  }
   return <section className="jersey-rail" aria-labelledby="jersey-title">
     <small>IPL · Franchise collection</small>
     <h2 id="jersey-title">Team jerseys</h2>
-    <p>Hover or tap to bring a jersey forward. Select it again to turn it around.</p>
-    <div className="rail-scroll" onMouseLeave={()=>face()} onKeyDown={e=>{if(e.key==='Escape')face()}}
-      onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))face()}}>
+    <p>Select a jersey to view the team’s players.</p>
+    <div className="rail-scroll" onMouseLeave={()=>select(undefined)} onKeyDown={e=>{if(e.key==='Escape')select(undefined)}}
+      onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))select(undefined)}}>
       <div className="hangers" ref={rail}>
         {kits.map(team=>{
           const open=team===selected
-          return <button type="button" key={team} className="kit" aria-expanded={open}
-            aria-label={team+' jersey · '+(open && back?'Back':'Front')}
-            onPointerEnter={e=>{if(e.pointerType==='mouse'&&!open)face(team)}}
-            onFocus={e=>{if(e.target.matches(':focus-visible')&&!open)face(team)}}
-            onClick={e=>{
-              if(open)flip(!back)
-              else face(team)
-              if(e.detail && !matchMedia('(hover:hover)').matches){
-                const button=e.currentTarget
-                setTimeout(()=>button.scrollIntoView({inline:'center',block:'nearest'}),450)
-              }
-            }}>
+          return <button type="button" key={team} className="kit" data-forward={open} aria-haspopup="dialog"
+            aria-label={'View '+team+' players'}
+            onPointerEnter={e=>{if(e.pointerType==='mouse'&&!open)select(team)}}
+            onFocus={e=>{if(e.target.matches(':focus-visible')&&!open)select(team)}}
+            onClick={e=>onTeam(team,e.currentTarget.querySelector<HTMLElement>(".garment")!)}>
             <span className="kit-swing">
               <span className="hook"/>
-              <span className="garment" data-back={open&&back}>
+              <span className="garment">
                 <span className="wood"/>
                 <img loading="lazy" src={'/kits/'+team+'-front.webp'} alt=""/>
                 <img loading="lazy" src={'/kits/'+team+'-back.webp'} alt=""/>

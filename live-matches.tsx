@@ -2,7 +2,7 @@ import { FixtureFilmstrip } from './auction-gallery'
 import { franchises, type Room } from './auction'
 import { OriginButton } from './components/ui/origin-button'
 import { TeamBadge } from './team-badge'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './live-matches.css'
 
 export type LiveMatch = NonNullable<Room['liveMatch']> & {kickoff:string; open:boolean}
@@ -11,6 +11,7 @@ const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).f
 export function LiveMatches({admin=false,revision=0,onRoom}:{
   admin?:boolean; revision?:number; onRoom?:(match:LiveMatch,action:'create'|'join')=>void
 }) {
+  const [selected, selectMatch] = useState<LiveMatch>()
   const [matches,setMatches] = useState<LiveMatch[]>()
   const [error,setError] = useState('')
   const [notice,setNotice] = useState('')
@@ -78,13 +79,72 @@ export function LiveMatches({admin=false,revision=0,onRoom}:{
         </header>
         <div className="fixture-stage">
           {!admin && <FixtureFilmstrip home={match.home} away={match.away}/>}
-          <h2><TeamBadge team={match.home}/><small>vs</small><TeamBadge team={match.away}/></h2>
+          {admin
+            ? <h2><TeamBadge team={match.home}/><small>vs</small><TeamBadge team={match.away}/></h2>
+            : <h2 className="fixture-title">{match.home} vs {match.away}</h2>}
         </div>
+        {!admin && <button type="button" className="fixture-points-link" aria-haspopup="dialog"
+          aria-label={`View points table for ${match.home} vs ${match.away}`}
+          onClick={()=>selectMatch(match)}>Points table ↗</button>}
         {admin ? <OriginButton disabled={busy} onClick={()=>save({open:!match.open},match)}>{match.open?'Close auction':'Reopen auction'}</OriginButton>
           : match.open && <div className="fixture-actions">
             <OriginButton className="primary" onClick={()=>onRoom?.(match,'create')}>Create Room</OriginButton>
             <OriginButton onClick={()=>onRoom?.(match,'join')}>Join Room</OriginButton>
           </div>}
       </article>)}</div>
+    {selected && <FixturePoints match={selected} revision={revision} dismiss={()=>selectMatch(undefined)}/>}
   </div>
+}
+
+type FixturePlayer = {id:string; name:string; franchise:string; points:number}
+
+function FixturePoints({match,revision,dismiss}:{match:LiveMatch;revision:number;dismiss:()=>void}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [players,setPlayers] = useState<FixturePlayer[]>()
+  const [failed,setFailed] = useState(false)
+  const [attempt,retry] = useState(0)
+  useEffect(()=>{dialog.current?.showModal()},[])
+  useEffect(()=>{
+    const controller = new AbortController()
+    setFailed(false)
+    async function load(){
+      try {
+        const response = await fetch('/api/fantasy/showcase',{signal:controller.signal,cache:'no-store'})
+        if(!response.ok) throw Error()
+        const {players}:{players:FixturePlayer[]} = await response.json()
+        if(!controller.signal.aborted) setPlayers(players.filter(p=>
+          p.franchise===match.home || p.franchise===match.away
+        ).sort((a,b)=>b.points-a.points || a.name.localeCompare(b.name)))
+      } catch {
+        if(!controller.signal.aborted) setFailed(true)
+      }
+    }
+    void load()
+    return ()=>controller.abort()
+  },[match,revision,attempt])
+
+  const totals = [match.home,match.away].map(team=>({
+    team, points: (players??[]).reduce((sum,p)=>sum+(p.franchise===team?Math.round(p.points*100):0),0)/100
+  })).sort((a,b)=>b.points-a.points)
+  return <dialog ref={dialog} className="fixture-points" aria-labelledby="points-heading" onClose={dismiss}>
+    <header>
+      <h2 id="points-heading">{match.home} vs {match.away} · Points table</h2>
+      <button type="button" aria-label="Close points table" onClick={()=>dialog.current?.close()}>×</button>
+    </header>
+    <p>Fantasy points for active players across all published matches.</p>
+    {failed ? <p role="alert">Could not load points. <button onClick={()=>retry(n=>n+1)}>Retry</button></p>
+      : !players ? <p role="status">Loading points…</p>
+      : !players.length ? <p>No players available for these teams.</p>
+      : <>
+        <div className="fixture-totals">{totals.map(({team,points})=>
+          <strong key={team}><TeamBadge team={team}/> {points} pts</strong>)}</div>
+        <table aria-label="Player points">
+          <thead><tr><th>Rank</th><th>Player</th><th>Team</th><th>Points</th></tr></thead>
+          <tbody>{players.map(p=><tr key={p.id}>
+            <td>{players.findIndex(other=>other.points===p.points)+1}</td>
+            <td>{p.name}</td><td>{p.franchise}</td><td>{p.points}</td>
+          </tr>)}</tbody>
+        </table>
+      </>}
+  </dialog>
 }

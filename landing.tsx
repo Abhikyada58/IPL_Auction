@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom'
 import { ThemeToggle } from './components/ui/theme-toggle'
 import { OriginButton } from './components/ui/origin-button'
 import { frost, breakIce } from './account-ice'
@@ -21,6 +22,65 @@ function Card({p}:{p:Star}){
  <b>{'\u20b9' + p.base + ' L'} {p.points!=null && ' · '+p.points+' pts'}</b>
  </article>
 }
+type KitSelection = {team:string;source:HTMLElement}
+function TeamRoster({team,source,data,close}:KitSelection & {data:Feed|null|undefined;close:()=>void}){
+ const ref=useRef<HTMLDialogElement>(null)
+ const shirt=useRef<HTMLButtonElement>(null)
+ const [back,turn]=useState(false)
+ const closing=useRef(false)
+ function travel(returning:boolean){
+   const node=shirt.current!
+   if(matchMedia('(prefers-reduced-motion: reduce)').matches) return
+   const a=source.getBoundingClientRect(), b=node.getBoundingClientRect()
+   const x=a.left+a.width/2-b.left-b.width/2
+   const y=a.top+a.height/2-b.top-b.height/2
+   const from='translate('+x+'px,'+y+'px) scale('+a.width/b.width+','+a.height/b.height+')'
+   return node.animate([{transform:from},{transform:'none'}],{
+     duration:returning?360:580,direction:returning?'reverse':'normal',easing:'cubic-bezier(.22,.75,.25,1)',fill:'both'
+   })
+ }
+ useLayoutEffect(()=>{
+   ref.current!.showModal()
+   source.style.visibility='hidden'
+   const motion=travel(false)
+   return ()=>{motion?.cancel();source.style.removeProperty('visibility')}
+ },[source])
+ function dismiss(){
+   if(closing.current)return
+   closing.current=true
+   turn(false)
+   shirt.current!.getAnimations().forEach(a=>a.cancel())
+   const motion=travel(true)
+   const dialog=ref.current!
+   if(!motion){dialog.close();return}
+   dialog.classList.add('returning')
+   motion.onfinish=()=>dialog.close()
+ }
+ const players=data?.players.filter(p=>p.franchise===team)
+ return createPortal(
+   <dialog className="kit-roster" ref={ref} aria-labelledby="roster-title" onClose={close} onCancel={e=>{e.preventDefault();dismiss()}}
+     onClick={e=>{if(e.target===e.currentTarget)dismiss()}}>
+     <button type="button" className="roster-shirt" ref={shirt} aria-label={'Show '+(back?'front':'back')+' of '+team+' jersey'} onClick={()=>turn(!back)}>
+       <span className="roster-spin" data-back={back}>
+         <img src={'/kits/'+team+'-front.webp'} alt=""/>
+         <img src={'/kits/'+team+'-back.webp'} alt=""/>
+       </span>
+       <span className="turn-label">↻ Turn jersey</span>
+     </button>
+     <div className="roster-list">
+       <header>
+         <h2 id="roster-title">{team} players {players && <span>{players.length}</span>}</h2>
+         <button type="button" aria-label="Close player list" onClick={dismiss}>×</button>
+       </header>
+       {!players ? <p role="status">{data===null?'Could not load players.':'Loading players…'}</p>
+       : !players.length ? <p>No players available for this team.</p>
+       : <ul>{players.map(p=><li key={p.id}>
+           <div><strong>{p.name}</strong><small>{[p.role,p.nationality].filter(Boolean).join(' · ')}</small></div>
+           <b>{p.points ?? 0} pts</b>
+         </li>)}</ul>}
+     </div>
+   </dialog>,document.body)
+}
 function Counter({value}:{value:number}){
  const [n,set]=useState(value)
  useEffect(()=>{
@@ -37,9 +97,7 @@ function Counter({value}:{value:number}){
 }
 export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode:string)=>void,profile?:string,children:ReactNode,invite:boolean,pending?:boolean}){
  const [data,set]=useState<Feed|null>()
- const [all,expand]=useState(false)
- const [teamFilter,setTeamFilter]=useState('')
- const [query,search]=useState('')
+ const [roster,setRoster]=useState<KitSelection>()
  const [active,select]=useState('home')
  const [menu,toggle]=useState(false)
  const dialog=useRef<HTMLDivElement>(null)
@@ -130,16 +188,10 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
    <b aria-hidden="true">↗</b>
  </button>
  </aside></div></div>
- <JerseyRail/>
- <section id="players"><small>IPL auction pool</small><h2>{all?'All auction players':'Top 30 players by points'}</h2>
- {data?<><OriginButton onClick={()=>{expand(!all);setTeamFilter('');search('')}}>{all?'Show top 30':'Search players'}</OriginButton> {all&&<input aria-label="Find player" placeholder="Find player" value={query} onChange={e=>search(e.target.value)}/>}
- {all && <select aria-label="IPL 2027 squad" value={teamFilter} onChange={e=>setTeamFilter(e.target.value)}>
-   <option value="">All players ({data.players.length})</option>
-   {franchises.map(team=><option key={team} value={team}>{team} ({data.players.filter(p=>p.franchise===team).length})</option>)}
- </select>}
- {all ? <PhotoGallery key={teamFilter+':'+query.trim().toLowerCase()}>
-   {data.players.filter(p=>(!teamFilter||p.franchise===teamFilter)&&p.name.toLowerCase().includes(query.trim().toLowerCase())).map(p=><Card key={p.id} p={p}/>)}
- </PhotoGallery> : <PhotoGallery key="pool">{topPlayers.map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>}</>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <OriginButton onClick={()=>{set(undefined);fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))}}>Retry</OriginButton></p>}</section>
+ <JerseyRail onTeam={(team,source)=>setRoster({team,source})}/>
+ {roster && <TeamRoster {...roster} data={data} close={()=>setRoster(undefined)}/>}
+ <section id="players"><small>IPL auction pool</small><h2>Top 30 players by points</h2>
+ {data?<PhotoGallery>{topPlayers.map(p=><Card key={p.id} p={p}/>)}</PhotoGallery>:data===undefined?<p>Loading players…</p>:<p>Player list unavailable. <OriginButton onClick={()=>{set(undefined);fetch('/api/fantasy/showcase').then(r=>r.ok?r.json():null).then(set).catch(()=>set(null))}}>Retry</OriginButton></p>}</section>
  <AuctionGuide/>
  <footer>{logo}<nav>{nav}</nav><p>© {new Date().getFullYear()} Unofficial multiplayer cricket auction simulation. No IPL affiliation.</p></footer>
  {invite && <div className="cv-overlay" onKeyDown={e=>{if(e.key==="Escape")closeAccount()}}><div role="dialog" aria-modal="true" className="account-ice cv-window" ref={dialog} aria-label="Account"><canvas ref={ice} aria-hidden="true"/><OriginButton aria-label="Close" onClick={closeAccount}>×</OriginButton>{logo}{children}</div></div>}

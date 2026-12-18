@@ -5,27 +5,67 @@
 .hangers{container-type:inline-size;min-width:840px;max-width:1550px;margin:auto;display:flex;position:relative;padding-inline:7%;isolation:isolate}
 .hangers::before{content:'';position:absolute;left:1%;right:1%;top:18px;height:10px;border-radius:4px;background:linear-gradient(#555,#ddd 27%,#fff 37%,#999 55%,#444);box-shadow:0 4px 8px #0002}
 .royal .hangers .kit,.royal .hangers .kit:hover:enabled{display:block;position:relative;flex:0 0 10%;min-width:0;height:calc(24cqw + 80px);padding:0;border:none;background:none;box-shadow:none;transform:none;perspective:1000px;color:var(--ink);overflow:visible}
-.royal .hangers button.kit[aria-expanded=true]:enabled{z-index:2}
+.royal .hangers button.kit[data-forward=true]:enabled{z-index:2}
 .kit-swing{position:absolute;inset:0;transform-origin:50% 23px;transform-style:preserve-3d;transition:translate .52s cubic-bezier(.22,.75,.25,1)}
 /* Only the artwork moves. The ten pointer targets stay in place. */
-.kit:has(~ .kit[aria-expanded=true]) .kit-swing {translate:-4cqw 0}
-.kit[aria-expanded=true] ~ .kit .kit-swing {translate:4cqw 0}
+.kit:has(~ .kit[data-forward=true]) .kit-swing {translate:-4cqw 0}
+.kit[data-forward=true] ~ .kit .kit-swing {translate:4cqw 0}
 .hook{position:absolute;top:12px;left:50%;width:16px;height:18px;border:2px solid #888;border-bottom-color:transparent;border-left-color:transparent;border-radius:50%;transform:translateX(-94%) rotate(-25deg)}
 .hook:after{content:'';position:absolute;width:2px;height:20px;background:#888;left:6px;top:13px;transform:rotate(25deg)}
 .garment{position:absolute;top:44px;left:50%;width:21cqw;height:24cqw;transform:translateX(-50%) rotateY(65deg);transform-style:preserve-3d;transform-origin:center top;transition:transform .64s cubic-bezier(.2,.75,.24,1)}
-.kit[aria-expanded=true] .garment{transform:translateX(-50%) rotateY(0deg)}
+.kit[data-forward=true] .garment{transform:translateX(-50%) rotateY(0deg)}
 .kit .garment[data-back=true]{transform:translateX(-50%) rotateY(-180deg)}
 .garment img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;backface-visibility:hidden;filter:drop-shadow(3px 8px 6px #17203329)}
 .garment img:last-child{transform:rotateY(180deg)}
 .wood{position:absolute;top:-4%;left:15%;width:70%;height:21%;background:linear-gradient(100deg,#a25e2c,#edbd87,#a96b38);clip-path:polygon(0 78%,45% 0,55% 0,100% 78%,100% 100%,50% 27%,0 100%)}
 .kit-tag{white-space:nowrap;position:absolute;top:58px;left:53%;background:white;color:#171717;box-shadow:0 3px 10px #0002;padding:5px 7px;font-size:11px;border-radius:3px;transform:rotate(-12deg);transition:.45s}
-.kit[aria-expanded=true] .kit-tag{left:95%;transform:rotate(8deg)}
+.kit[data-forward=true] .kit-tag{left:95%;transform:rotate(8deg)}
 .kit *{pointer-events:none}
 @media(prefers-reduced-motion:reduce){
  .kit-swing {transition:none}
- .cinema .kit .garment,.cinema .kit .garment img:last-child{transform:translateX(-50%) rotateY(65deg)!important}
- .cinema .kit[aria-expanded=true] .garment{transform:translateX(-50%)!important}
+ .cinema .kit .garment{transform:translateX(-50%) rotateY(65deg)!important}
+ .cinema .kit[data-forward=true] .garment{transform:translateX(-50%)!important}
  .cinema .kit .garment img:last-child{transform:rotateY(180deg)!important}
  .cinema .kit .garment[data-back=true]{transform:translateX(-50%) rotateY(-180deg)!important}
 }
 
+
+body:has(.kit-roster[open]) {overflow:hidden}
+dialog.kit-roster {
+  width:min(92vw,960px);height:min(78dvh,630px);max-height:none;overflow:visible;
+  margin:auto;padding:0;border:0;background:transparent;color:var(--ink);
+}
+.kit-roster[open] {display:grid;grid-template-columns:1fr 1.15fr;grid-template-rows:minmax(0,1fr);align-items:center;gap:24px}
+.kit-roster::backdrop {background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(8px)}
+.kit-roster .roster-list {height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--paper);border:1px solid var(--line);border-radius:20px;box-shadow:0 18px 54px #0002}
+.kit-roster button.roster-shirt,.kit-roster button.roster-shirt:hover:enabled {
+  position:relative;width:92%;height:75%;justify-self:center;padding:0;border:0;
+  background:none;box-shadow:none;perspective:1000px;overflow:visible;color:inherit;
+}
+.roster-spin {display:block;width:100%;height:100%;transform-style:preserve-3d}
+.roster-spin[data-back=true] {transform:rotateY(180deg)}
+.roster-spin img {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;backface-visibility:hidden;filter:drop-shadow(0 12px 9px #0002)}
+.roster-spin img+img {transform:rotateY(180deg)}
+.turn-label {position:absolute;top:100%;left:0;width:100%;font-size:14px;padding-top:6px}
+.kit-roster.returning .turn-label {visibility:hidden}
+@media(max-width:680px){
+  dialog.kit-roster[open] {height:90dvh;grid-template-columns:1fr;grid-template-rows:32% minmax(0,1fr);gap:16px}
+  .kit-roster button.roster-shirt {width:60%}
+}
+.kit-roster header,.kit-roster li {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.kit-roster header {position:sticky;top:0;background:var(--paper);padding:16px 20px;border-bottom:3px solid #ffd81f}
+.kit-roster h2 {margin:0;font-size:1.35rem}
+.kit-roster h2 span {background:#ffd81f;color:#171717;border-radius:18px;font-size:14px;padding:4px 9px;vertical-align:middle}
+.kit-roster header button {padding:0;width:40px;height:40px;border-radius:50%;font-size:22px}
+.kit-roster ul,.kit-roster p {margin:0;padding:4px 20px 14px}
+.kit-roster li {padding:13px 0}
+.kit-roster li+li {border-top:1px solid var(--line)}
+.kit-roster small {display:block;margin-top:4px;opacity:.8}
+.kit-roster b {white-space:nowrap;font-size:14px}
+@media(prefers-reduced-motion:no-preference){
+  .roster-spin {transition:transform .6s cubic-bezier(.2,.7,.25,1)}
+  .kit-roster[open] .roster-list,.kit-roster[open] .turn-label {animation:roster-open .36s .16s ease-out backwards}
+  .kit-roster[open]::backdrop {animation:roster-open .35s ease-out}
+  .kit-roster.returning .roster-list,.kit-roster.returning::backdrop {animation:roster-open .34s ease-in reverse forwards}
+  @keyframes roster-open {from {opacity:0;translate:0 12px}}
+}
