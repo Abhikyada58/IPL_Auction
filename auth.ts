@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { json, type Express } from 'express'
 import { rateLimit } from 'express-rate-limit'
@@ -59,10 +59,10 @@ export function installAuth(app: Express, io: Server, db: pg.Pool) {
         res.status(503).json({error:'Password reset email is not configured. Contact the site administrator.'})
         return
       }
-      const code = randomBytes(8).toString('hex')
-      const hash = digest(code)
+      const code = randomInt(1_000_000).toString().padStart(6,'0')
+      const hash = digest(input.data + ':' + code)
       const result = await db.query(`update public.cricverse_accounts
-        set reset_digest=$2, reset_expires=now()+interval '15 minutes'
+        set reset_digest=$2, reset_attempts=0, reset_expires=now()+interval '15 minutes'
         where lower(email)=$1 and (reset_expires is null or reset_expires <= now()+interval '14 minutes')
         returning id`,[input.data,hash])
       if (result.rowCount) {
@@ -96,18 +96,23 @@ export function installAuth(app: Express, io: Server, db: pg.Pool) {
       return
     }
     if (req.params.mode === 'reset') {
-      const input = credentials.extend({code:z.string().trim().toLowerCase().regex(/^[a-f0-9]{16}$/)}).safeParse(req.body)
+      const input = credentials.extend({code:z.string().trim().regex(/^[0-9]{6}$/)}).safeParse(req.body)
       const invalid = {error:'Invalid or expired code. Check your email or request a new code.'}
       if (!input.success) { res.status(400).json(invalid); return }
+      const hash = digest(input.data.email + ':' + input.data.code)
+      // Count guesses in Postgres so concurrent requests share the same limit.
+      await db.query(`update public.cricverse_accounts set reset_attempts=reset_attempts+1
+        where lower(email)=$1 and reset_digest<>$2 and reset_expires>now() and reset_attempts<5`,
+        [input.data.email,hash])
       const salt = randomBytes(16).toString('hex')
       const key = await deriveKey(input.data.password,salt,64) as Buffer
       const result = await db.query(`with changed as (
-        update public.cricverse_accounts set password_hash=$3,reset_digest=null,reset_expires=null
-        where lower(email)=$1 and reset_digest=$2 and reset_expires>now() returning id
+        update public.cricverse_accounts set password_hash=$3,reset_digest=null,reset_expires=null,reset_attempts=0
+        where lower(email)=$1 and reset_digest=$2 and reset_expires>now() and reset_attempts<5 returning id
       ), revoked as (
         delete from public.cricverse_sessions where account_id in (select id from changed) returning token_hash
       ) select revoked.token_hash from changed left join revoked on true`,
-        [input.data.email,digest(input.data.code),salt+':'+key.toString('hex')])
+        [input.data.email,hash,salt+':'+key.toString('hex')])
       if (!result.rowCount) { res.status(400).json(invalid); return }
       for (const row of result.rows) if (row.token_hash) io.in(row.token_hash).disconnectSockets(true)
       res.json({})
