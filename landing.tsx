@@ -1,7 +1,7 @@
 import {createPortal} from 'react-dom'
 import { ThemeToggle } from './components/ui/theme-toggle'
 import { OriginButton } from './components/ui/origin-button'
-import { frost, breakIce } from './account-ice'
+import { frost } from './account-ice'
 import { AuctionGuide } from './auction-guide'
 import { JerseyRail } from './jersey-rail'
 import { PhotoGallery } from './components/ui/gallery'
@@ -103,15 +103,8 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
  const dialog=useRef<HTMLDivElement>(null)
  const ice=useRef<HTMLCanvasElement>(null)
  function closeAccount(){
-   if(dialog.current){
-     breakIce(dialog.current)
-     onStart('close')
-   }
+   if(dialog.current) onStart('close')
  }
- useLayoutEffect(()=>{
-   const panel=dialog.current
-   return ()=>{if(panel)breakIce(panel)}
- },[])
 
 
  const ball=useRef<HTMLCanvasElement>(null)

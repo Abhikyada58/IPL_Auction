@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Routes, useLocation } from 'react-router-dom'
 import { useReducedMotion } from 'framer-motion'
+import { breakIce } from './account-ice'
 import './page-transition.css'
 
 // Decode before enabling motion so a missing file never interrupts navigation.
@@ -40,8 +41,11 @@ export function PageTransition({children}: {children: ReactNode}) {
 
   useLayoutEffect(() => {
     if (destination === shown) return
+    // Let the live ice canvas animate over home without a frozen page snapshot.
+    const closingAccount = destination.pathname === '/' &&
+      (shown.pathname === '/login' || shown.pathname === '/signup')
     // Browser history can change again during a transition. Always keep the latest route.
-    if (active.current || !decoded.current || reduced || !document.startViewTransition ||
+    if (closingAccount || active.current || !decoded.current || reduced || !document.startViewTransition ||
         destination.pathname === shown.pathname || document.hidden) {
       if(active.current){
         active.current.skipTransition()
@@ -49,6 +53,8 @@ export function PageTransition({children}: {children: ReactNode}) {
         delete document.documentElement.dataset.cvTransition
         setVisible(false)
       }
+      const panel = closingAccount && document.querySelector<HTMLElement>('.account-ice')
+      if (panel && !document.hidden && !reduced) breakIce(panel)
       setShown(destination)
       return
     }

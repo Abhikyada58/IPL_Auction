@@ -56,33 +56,34 @@ html[data-theme=dark] .team-toast {background:var(--elevated);color:white}
 html[data-theme=dark] .room-banner {background:linear-gradient(90deg,var(--paper) 30%,#14131399),url(/hall.webp) right center/auto 240% no-repeat}
 html[data-theme=dark] .cv-modal .invite-share {background:#225be0;color:white}
 
-/* Two soft masks travel together, leaving a warm seam between the snapshots. */
-html[data-theme-wave] {
-  --wave:url("/theme-wave.svg");
-}
-html[data-theme-wave=light] {
-  --wave:url("/theme-wave-down.svg");
-}
+/* Start the tip at the viewport edge and finish as the corners leave it. */
 html[data-theme-wave]::view-transition {background:#df8869;pointer-events:none}
 html[data-theme-wave]::view-transition-group(root) {animation:none}
 html[data-theme-wave]::view-transition-image-pair(root) {isolation:isolate}
 html[data-theme-wave]::view-transition-old(root),
 html[data-theme-wave]::view-transition-new(root) {
   mix-blend-mode:normal;
-  mask-image:var(--wave);
-  mask-size:100% 300%;
-  mask-repeat:no-repeat;
-  animation:theme-rise 1.15s cubic-bezier(.48,.05,.36,1) both;
+  animation:wave-above .78s cubic-bezier(.32,.24,.54,.94) both;
 }
-html[data-theme-wave]::view-transition-old(root) {
-  mask-image:linear-gradient(black,black),var(--wave);
-  mask-composite:exclude;
+html[data-theme-wave]::view-transition-new(root) {animation-name:wave-below;animation-delay:14ms}
+html[data-theme-wave=light]::view-transition-old(root) {animation-name:fall-below}
+html[data-theme-wave=light]::view-transition-new(root) {animation-name:fall-above}
+@keyframes fall-below {
+  from {clip-path:polygon(0 -45%,50% 0,100% -45%,100% 100%,0 100%)}
+  to {clip-path:polygon(0 100%,50% 145%,100% 100%,100% 100%,0 100%)}
 }
-html[data-theme-wave]::view-transition-new(root) {animation-delay:28ms}
-html[data-theme-wave=light]::view-transition-old(root),
-html[data-theme-wave=light]::view-transition-new(root) {animation-name:theme-fall}
-@keyframes theme-fall {from{mask-position:0 100%}to{mask-position:0 0}}
-@keyframes theme-rise {from{mask-position:0 0}to{mask-position:0 100%}}
+@keyframes fall-above {
+  from {clip-path:polygon(0 0,100% 0,100% -45%,50% 0,0 -45%)}
+  to {clip-path:polygon(0 0,100% 0,100% 100%,50% 145%,0 100%)}
+}
+@keyframes wave-above {
+  from {clip-path:polygon(0 0,100% 0,100% 145%,50% 100%,0 145%)}
+  to {clip-path:polygon(0 0,100% 0,100% 0,50% -45%,0 0)}
+}
+@keyframes wave-below {
+  from {clip-path:polygon(0 145%,50% 100%,100% 145%,100% 100%,0 100%)}
+  to {clip-path:polygon(0 0,50% -45%,100% 0,100% 100%,0 100%)}
+}
 html[data-theme-wave] .theme-toggle {view-transition-name:theme-icon}
 html[data-theme-wave]::view-transition-old(theme-icon) {animation:icon-out .24s ease-in both}
 html[data-theme-wave]::view-transition-new(theme-icon) {animation:icon-out .28s .22s ease-out reverse both}

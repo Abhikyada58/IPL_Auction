@@ -581,7 +581,8 @@ function App() {
         navigate('/teams')
         return
       }
-      navigate((mode==='close'?'/':mode==='register'?'/signup':'/login')+search)
+      if(mode==='close') navigate('/',{replace:true})
+      else navigate((mode==='register'?'/signup':'/login')+search)
     }}>
     {pathname==='/login' && (recovery==='request'||recovery==='verify') ?
       <form id="account" key={recovery} onSubmit={event=>{
@@ -602,8 +603,8 @@ function App() {
         {error && <p role="alert">{error}</p>}
         {recovery==='request' ? <label>Account email<input type="email" autoComplete="email" required maxLength={254}
           value={email} onChange={e=>setEmail(e.target.value)}/></label> : <>
-          <p>If this address is registered, check your inbox for a code. It expires in 15 minutes.</p>
-          <label>Email code<input name="code" autoComplete="one-time-code" required pattern="[a-fA-F0-9]{16}" maxLength={16}/></label>
+          <p>If this address is registered, check your inbox for a 6-digit code. It expires in 15 minutes.</p>
+          <label>Email code<input name="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6}/></label>
           <label>New password<input type="password" name="newPassword" autoComplete="new-password" required minLength={8} maxLength={128}/></label>
           <button type="button" className="reset-link" disabled={pending} onClick={()=>{setError('');setRecovery('request')}}>Request another code</button>
         </>}

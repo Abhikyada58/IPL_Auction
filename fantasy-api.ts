@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Router, json } from 'express'
 import type pg from 'pg'
 import { z } from 'zod'
-import { franchises, type Room } from './auction'
+import { franchises, type Room } from './auction.js'
 import type { Match, PlayerScore, ScoringRule, Standing } from './fantasy'
 
 type Principal = { id: string; is_admin: boolean }

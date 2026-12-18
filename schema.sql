@@ -117,4 +117,5 @@ revoke all on public.live_auctions from anon, authenticated;
 -- Only a digest of the latest recovery code is stored.
 alter table public.cricverse_accounts
   add column if not exists reset_digest text,
+  add column if not exists reset_attempts smallint not null default 0,
   add column if not exists reset_expires timestamptz;
