@@ -168,10 +168,23 @@ async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
       await client.query('update public.auction_rooms set state = $2, deadline = $3 where code = $1',
         [code, room, room.deadline === null ? null : new Date(room.deadline)])
     }
-    return { room, changed }
+    return { room, changed, serverTime: now }
   })
-  if (result.changed) publish(result.room, Date.now())
-  return { ...result.room, serverTime: Date.now() }
+  if (result.changed) publish(result.room, result.serverTime)
+  return { ...result.room, serverTime: result.serverTime }
+}
+
+// Called under the room lock. Ordinary timer expiry still requires a host decision.
+function settleSkippedLot(room: Room, now: number) {
+  if (room.phase !== 'bidding' || !room.skipped?.length) return
+  const challenger = Object.entries(room.members).some(([id, member]) =>
+    member.team && member.team !== room.bid?.team && !member.exited &&
+    !room.skipped?.includes(id) && !squadFull(room, member.team) &&
+    (room.teams[member.team]?.purse ?? 0) >= nextBid(room, 1))
+  if (challenger) return
+  room.phase = 'closed'
+  const error = decide(room, room.bid ? 'sold' : 'unsold', now)
+  if (error) throw new RuleError(error)
 }
 
 io.on('connection', socket => {
@@ -404,6 +417,7 @@ io.on('connection', socket => {
         requireRule(!holdsHighestBid(room, uid), 'Your highest bid is committed.')
         room.skipped ??= []
         room.skipped.push(uid)
+        settleSkippedLot(room, now)
         return true
       }
       if (action.type === 'bid') {
@@ -424,6 +438,7 @@ io.on('connection', socket => {
         room.bidHistory.push({ lot: room.index, team: member.team, bidder: uid, amount, at: now })
         room.highestBidder = uid
         room.deadline = biddingDeadline(room, now)
+        settleSkippedLot(room, now)
         return true
       }
       requireRule(inLobby(room), 'The lobby is locked.')

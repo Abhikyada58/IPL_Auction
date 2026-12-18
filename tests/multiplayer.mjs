@@ -92,6 +92,45 @@ process.env.PORT='19876'
 process.env.DATABASE_URL='postgres://localhost/test'
 await import('../server.ts')
 const base='http://127.0.0.1:19876'
+if(process.argv.includes('--skip')){
+ const {io}=await import('socket.io-client')
+ const [a,b,c]=[1,2,3].map(i=>io(base,{forceNew:true,extraHeaders:{Cookie:'cricverse_session='+String(i).repeat(64)}}))
+ const send=async(s,event,data)=>{
+   const result=await s.timeout(5000).emitWithAck(event,data)
+   assert.ifError(result.error)
+   return result.data
+ }
+ for(const scenario of ['last opponent','skip first','three teams','all skip']){
+   const players=scenario==='three teams'?[a,b,c]:[a,b]
+   const {code}=await send(a,'create',{name:'Skip test',manager:'Host',limit:players.length,budget:500})
+   const act=(s,type,extra={})=>send(s,'action',{code,type,...extra})
+   for(const s of players.slice(1))await act(s,'join',{name:'Guest'})
+   for(const s of players)await act(s,'ready',{ready:true})
+   await act(a,'start')
+   const bid=()=>act(a,'bid',{increase:5,id:crypto.randomUUID(),version:rooms.get(code).version})
+   const skip=s=>act(s,'skip',{lot:0})
+   if(scenario==='all skip'){
+     await skip(a)
+     assert.equal((await skip(b)).phase,'unsold')
+   }else{
+     if(scenario==='skip first')await skip(b)
+     await bid()
+     if(scenario!=='skip first')await skip(b)
+     if(players.length===3){
+       assert.equal(rooms.get(code).phase,'bidding')
+       await skip(c)
+     }
+     const result=await skip(b)
+     assert.equal(result.phase,'sold')
+     assert.equal(result.results.length,1)
+     assert.equal(result.teams.CSK.squad.length,1)
+     assert.equal(result.teams.CSK.purse,295)
+   }
+   console.log('PASS',scenario)
+   rooms.delete(code)
+ }
+ process.exit(0)
+}
 if(process.argv.includes('--delete-room')){
  const {io}=await import('socket.io-client')
  const client=n=>io(base,{forceNew:true,extraHeaders:{Cookie:'cricverse_session='+String(n).repeat(64)}})
@@ -215,11 +254,11 @@ try {
   const id=[...fixtures.keys()][0]
   await user.cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true})
   await user.cmd('Page.navigate',{url:base+'/teams/live'})
-  await until(()=>user.run('!!document.querySelector(".fixture-card button")'))
-  await user.run('document.querySelector(".fixture-card button").click()')
+  await until(()=>user.run('!!document.querySelector(".live-directory nav a[href$=teams]") && !!document.querySelector(".fixture-actions button")'))
+  await user.run('document.querySelector(".fixture-actions button").click()')
   await until(()=>user.run('!!document.querySelector(".cv-modal form")'))
   await admin.run('document.querySelector(".fixture-card button").click()')
-  await until(()=>user.run('document.querySelector(".fixture-card strong")?.textContent==="Closed" && !document.querySelector(".fixture-card button")'))
+  await until(()=>user.run('document.querySelector(".fixture-card strong")?.textContent==="Closed" && !document.querySelector(".fixture-actions button")'))
   const client=(await import('socket.io-client')).io(base,{extraHeaders:{Cookie:'cricverse_session='+'3'.repeat(64)}})
   const make=liveMatchId=>client.timeout(3000).emitWithAck('create',{name:'Test room',manager:'Test',limit:2,budget:500,liveMatchId})
   assert.match((await make(id)).error,/closed/)
@@ -244,6 +283,16 @@ try {
   for(const socket of [client,peer]) await act(socket,{type:'ready',ready:true})
   const started=await act(client,{type:'start'})
   assert.deepEqual(started.pool.map(p=>p.franchise),['CSK','MI'])
+  const opening=await act(client,{type:'bid',id:crypto.randomUUID(),increase:5,version:started.version})
+  const skip={type:'skip',lot:0}
+  const sold=await act(peer,skip)
+  assert.equal(sold.phase,'sold')
+  const winner=sold.teams[opening.bid.team]
+  assert.equal(winner.squad[0].id,started.pool[0].id)
+  assert.equal(winner.purse,started.budget-opening.bid.amount)
+  const duplicate=await act(peer,skip)
+  assert.equal(duplicate.results.length,1)
+  assert.equal(duplicate.teams[opening.bid.team].purse,winner.purse)
   rooms.get(fixtureRoom.code).phase='complete'
   rooms.get(fixtureRoom.code).deadline=null
   const code=privateRoom.code
@@ -252,6 +301,11 @@ try {
   for(const socket of [client,peer]) await act(socket,{code,type:'ready',ready:true})
   const regular=await act(client,{code,type:'start'})
   assert.deepEqual(regular.pool.map(p=>p.franchise),['CSK','KKR','MI'])
+  const skipped=await act(peer,{code,...skip})
+  assert.equal(skipped.phase,'bidding')
+  const onlyBid=await act(client,{code,type:'bid',id:crypto.randomUUID(),increase:1,version:skipped.version})
+  assert.equal(onlyBid.phase,'sold')
+  console.log('PASS opponent skips before or after the bid, single sale and purse deduction')
   peer.disconnect()
   console.log('PASS fixture pool excludes KKR from CSK vs MI')
   await user.run('document.querySelector(".cv-modal button").click()')
