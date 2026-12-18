@@ -37,7 +37,7 @@ dialog.kit-roster {
 }
 .kit-roster[open] {display:grid;grid-template-columns:1fr 1.15fr;grid-template-rows:minmax(0,1fr);align-items:center;gap:24px}
 .kit-roster::backdrop {background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(8px)}
-.kit-roster .roster-list {height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--paper);border:1px solid var(--line);border-radius:20px;box-shadow:0 18px 54px #0002}
+.kit-roster .roster-list {display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0;overflow:hidden;background:var(--paper);border:1px solid var(--line);border-radius:20px;box-shadow:0 18px 54px #0002}
 .kit-roster button.roster-shirt,.kit-roster button.roster-shirt:hover:enabled {
   position:relative;width:92%;height:75%;justify-self:center;padding:0;border:0;
   background:none;box-shadow:none;perspective:1000px;overflow:visible;color:inherit;
@@ -53,7 +53,8 @@ dialog.kit-roster {
   .kit-roster button.roster-shirt {width:60%}
 }
 .kit-roster header,.kit-roster li {display:flex;align-items:center;justify-content:space-between;gap:12px}
-.kit-roster header {position:sticky;top:0;background:var(--paper);padding:16px 20px;border-bottom:3px solid #ffd81f}
+.kit-roster .roster-list > ul {overflow-y:auto;overscroll-behavior:contain}
+.kit-roster header {background:var(--paper);padding:16px 20px;border-bottom:3px solid #ffd81f}
 .kit-roster h2 {margin:0;font-size:1.35rem}
 .kit-roster h2 span {background:#ffd81f;color:#171717;border-radius:18px;font-size:14px;padding:4px 9px;vertical-align:middle}
 .kit-roster header button {padding:0;width:40px;height:40px;border-radius:50%;font-size:22px}
