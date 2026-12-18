@@ -48,6 +48,55 @@ export function installAuth(app: Express, io: Server, db: pg.Pool) {
       return
     }
     const oldHash = sessionHash(req.headers.cookie)
+    if (req.params.mode === 'forgot') {
+      const input = credentials.shape.email.safeParse(req.body?.email)
+      if (!input.success) { res.status(400).json({error:'Enter a valid email address.'}); return }
+      const { RESEND_API_KEY, RESET_FROM_EMAIL } = process.env
+      if (!RESEND_API_KEY || !RESET_FROM_EMAIL) {
+        res.status(503).json({error:'Password reset email is not configured. Contact the site administrator.'})
+        return
+      }
+      const code = randomBytes(8).toString('hex')
+      const hash = digest(code)
+      const result = await db.query(`update public.cricverse_accounts
+        set reset_digest=$2, reset_expires=now()+interval '15 minutes'
+        where lower(email)=$1 and (reset_expires is null or reset_expires <= now()+interval '14 minutes')
+        returning id`,[input.data,hash])
+      if (result.rowCount) {
+        try {
+          const sent = await fetch('https://api.resend.com/emails',{
+            method:'POST', signal:AbortSignal.timeout(8000),
+            headers:{Authorization:'Bearer '+RESEND_API_KEY,'Content-Type':'application/json'},
+            body:JSON.stringify({from:RESET_FROM_EMAIL,to:[input.data],subject:'Reset your IPL Auction password',
+              text:'Your password reset code is '+code+'. It expires in 15 minutes. Do not share it. If you did not request this, ignore this email.'})
+          })
+          if (!sent.ok) throw Error()
+        } catch {
+          console.error('Password reset email delivery failed')
+          await db.query('update public.cricverse_accounts set reset_digest=null,reset_expires=null where id=$1 and reset_digest=$2',[result.rows[0].id,hash])
+        }
+      }
+      res.json({})
+      return
+    }
+    if (req.params.mode === 'reset') {
+      const input = credentials.extend({code:z.string().trim().toLowerCase().regex(/^[a-f0-9]{16}$/)}).safeParse(req.body)
+      const invalid = {error:'Invalid or expired code. Check your email or request a new code.'}
+      if (!input.success) { res.status(400).json(invalid); return }
+      const salt = randomBytes(16).toString('hex')
+      const key = await deriveKey(input.data.password,salt,64) as Buffer
+      const result = await db.query(`with changed as (
+        update public.cricverse_accounts set password_hash=$3,reset_digest=null,reset_expires=null
+        where lower(email)=$1 and reset_digest=$2 and reset_expires>now() returning id
+      ), revoked as (
+        delete from public.cricverse_sessions where account_id in (select id from changed) returning token_hash
+      ) select revoked.token_hash from changed left join revoked on true`,
+        [input.data.email,digest(input.data.code),salt+':'+key.toString('hex')])
+      if (!result.rowCount) { res.status(400).json(invalid); return }
+      for (const row of result.rows) if (row.token_hash) io.in(row.token_hash).disconnectSockets(true)
+      res.json({})
+      return
+    }
     if (req.params.mode === 'logout') {
       if (oldHash) {
         await db.query('delete from public.cricverse_sessions where token_hash=$1', [oldHash])

@@ -58,6 +58,8 @@ function App() {
   const [session, setSession] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState('')
+  const [recovery,setRecovery] = useState<'request'|'verify'|'done'>()
+  useEffect(()=>{setRecovery(undefined)},[pathname])
   const [password, setPassword] = useState('')
   const [name, setName] = useState(localStorage.getItem('cricverse-name') ?? '')
   const [code, setCode] = useState(invite)
@@ -198,11 +200,18 @@ function App() {
     })
     socket.on('disconnect', reason => {
       setReady(false)
-      if (loggingOut.current) return
+      if (loggingOut.current || reason === 'io client disconnect') return
+      if (reason === 'io server disconnect') {
+        setError('')
+        setSession(null)
+        setRoomDialog(null)
+        return
+      }
       setError('Connection lost. Reconnecting to the auction...')
-      if (reason === 'io server disconnect') {setSession(null);setRoomDialog(null)}
     })
-    socket.on('connect_error', err => setError(socket.active ? 'Connection lost. Reconnecting to the auction...' : err.message))
+    socket.on('connect_error', err => {
+      if (!loggingOut.current) setError(socket.active ? 'Connection lost. Reconnecting to the auction...' : err.message)
+    })
     const incoming = new Map<string, RoomSnapshot>()
     socket.on('snapshot', (snapshot: RoomSnapshot, serverTime: number) => {
       if (snapshot.code === activeRoom.current) receive(snapshot, serverTime)
@@ -451,15 +460,20 @@ function App() {
 
   function logout(){
     void run(async()=>{
-      await authRequest('logout',{})
-      socketRef.current?.disconnect()
-      activeRoom.current=''
-      latest.current=undefined
-      localStorage.removeItem('cricverse-room')
-      localStorage.removeItem('cricverse-name')
-      setName('');setCode('');setRoomDialog(null)
-      setRoom(undefined);setSaved(undefined);setSession(null)
-      navigate('/login',{replace:true})
+      loggingOut.current = true
+      try {
+        await authRequest('logout',{})
+        socketRef.current?.disconnect()
+        activeRoom.current=''
+        latest.current=undefined
+        localStorage.removeItem('cricverse-room')
+        localStorage.removeItem('cricverse-name')
+        setName('');setCode('');setRoomDialog(null)
+        setRoom(undefined);setSaved(undefined);setSession(null)
+        navigate('/login',{replace:true})
+      } finally {
+        loggingOut.current = false
+      }
     })
   }
   function roomDeleted(code:string) {
@@ -536,7 +550,7 @@ function App() {
           <ThemeToggle/>
         </nav>
       </header>
-      <h1>Live Match Auction</h1>
+      <h1 className="live-title">Live Match Auction</h1>
       <LiveMatches revision={fantasyRevision} onRoom={(match,action)=>{
         if(!session){navigate('/login',{state:{choice:'live'}});return}
         setError('')
@@ -569,7 +583,35 @@ function App() {
       }
       navigate((mode==='close'?'/':mode==='register'?'/signup':'/login')+search)
     }}>
+    {pathname==='/login' && (recovery==='request'||recovery==='verify') ?
+      <form id="account" key={recovery} onSubmit={event=>{
+        event.preventDefault()
+        const fields=new FormData(event.currentTarget)
+        void run(async()=>{
+          if(recovery==='request'){
+            await authRequest('forgot',{email})
+            setRecovery('verify')
+          } else {
+            await authRequest('reset',{email,code:fields.get('code'),password:fields.get('newPassword')})
+            setPassword('')
+            setRecovery('done')
+          }
+        })
+      }}>
+        <h2>{recovery==='request'?'Forgot password?':'Reset password'}</h2>
+        {error && <p role="alert">{error}</p>}
+        {recovery==='request' ? <label>Account email<input type="email" autoComplete="email" required maxLength={254}
+          value={email} onChange={e=>setEmail(e.target.value)}/></label> : <>
+          <p>If this address is registered, check your inbox for a code. It expires in 15 minutes.</p>
+          <label>Email code<input name="code" autoComplete="one-time-code" required pattern="[a-fA-F0-9]{16}" maxLength={16}/></label>
+          <label>New password<input type="password" name="newPassword" autoComplete="new-password" required minLength={8} maxLength={128}/></label>
+          <button type="button" className="reset-link" disabled={pending} onClick={()=>{setError('');setRecovery('request')}}>Request another code</button>
+        </>}
+        <OriginButton className="primary" disabled={pending}>{recovery==='request'?'Send reset code':'Reset password'}</OriginButton>
+        <button type="button" className="reset-link" disabled={pending} onClick={()=>{setError('');setRecovery(undefined)}}>Back to sign in</button>
+      </form> :
     <form id="account" onSubmit={authenticate}>
+        {recovery==='done' && <p role="status">Password changed. Sign in with your new password.</p>}
         {error && <p role="alert">{error}</p>}<h2>{registering ? 'Create your account' : 'Sign in'}</h2>
         <label>Email<input type="email" autoComplete="username" required maxLength={254}
           value={email} onChange={e => setEmail(e.target.value)}/></label>
@@ -579,7 +621,9 @@ function App() {
         <Link state={state} to={(registering ? "/login" : "/signup")+search} onClick={()=>setError("")}>
           {registering ? 'Already registered? Sign in' : 'Create an account'}
         </Link>
-      </form>
+        {!registering && <button type="button" className="reset-link" disabled={pending}
+          onClick={()=>{setError('');setPassword('');setRecovery('request')}}>Forgot password?</button>}
+      </form>}
 
     </Landing>{session && roomModal}</>
   }

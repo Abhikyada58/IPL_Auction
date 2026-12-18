@@ -118,3 +118,68 @@ export function AuctionGallery() {
   </div>
 }
 
+
+export function FixtureFilmstrip({home, away}: {home:string; away:string}) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = ref.current!
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    let frame = 0, last = 0, phase = 0, visible = false
+    const images = [home, away].map(team => {
+      const image = new Image()
+      image.onload = restart
+      image.src = '/fixture-teams/' + team + '.png'
+      return image
+    })
+    function restart() {
+      cancelAnimationFrame(frame)
+      last = 0
+      if (visible && !document.hidden) frame = requestAnimationFrame(draw)
+    }
+    function draw(time:number) {
+      if (!ctx) return
+      if (!reduced.matches && last) phase = (phase + Math.min(time-last,60)/3900) % images.length
+      last = time
+      const w = canvas.width, h = canvas.height
+      ctx.clearRect(0,0,w,h)
+      // Project the passing filmstrip onto the inside of a curved wall.
+      const stride = Math.max(2,Math.ceil(w/540))
+      for (let x=0;x<w;x+=stride) {
+        const u = 2*x/w-1
+        const bend = u*u
+        const pos = images.length + phase + u*(1.32-.30*bend)
+        const tile = pos%1
+        const image = images[Math.floor(pos)%images.length]
+        if (!image.naturalWidth || tile<.016 || tile>.984) continue
+        const corner = Math.max(0,1-(Math.min(tile,1-tile)-.016)/.045)
+        const height = h*(.62+.56*bend-.09*corner*corner)
+        const sx = tile*image.naturalWidth
+        ctx.drawImage(image,sx,0,Math.max(1,image.naturalWidth*stride/w*(2.64-1.80*bend)),image.naturalHeight,
+          x, (h-height)/2,stride,height)
+      }
+      if (!reduced.matches) frame = requestAnimationFrame(draw)
+    }
+    const resize = new ResizeObserver(()=>{
+      const ratio = Math.min(1.5,devicePixelRatio)
+      canvas.width = Math.round(canvas.clientWidth*ratio)
+      canvas.height = Math.round(canvas.clientHeight*ratio)
+      restart()
+    })
+    const view = new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;restart()})
+    resize.observe(canvas)
+    view.observe(canvas)
+    reduced.addEventListener('change',restart)
+    document.addEventListener('visibilitychange',restart)
+    return ()=>{
+      cancelAnimationFrame(frame)
+      images.forEach(image=>image.onload=null)
+      resize.disconnect()
+      view.disconnect()
+      reduced.removeEventListener('change',restart)
+      document.removeEventListener('visibilitychange',restart)
+    }
+  },[home, away])
+  return <canvas className="fixture-filmstrip" ref={ref} aria-hidden="true"/>
+}

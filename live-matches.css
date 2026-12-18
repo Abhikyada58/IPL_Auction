@@ -14,3 +14,67 @@
 @media(max-width:480px){.live-fixtures .fixture-form{grid-template-columns:minmax(0,1fr)}}
 .fixture-actions {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
 .fixture-actions button {min-width:0;padding-inline:8px;white-space:normal}
+
+
+.live-directory .live-title {
+  margin: 28px 0 0;
+  font-size: clamp(1.5rem, 6vw, 3rem);
+  letter-spacing: -.055em;
+}
+.live-directory .fixture-stage {
+  position: relative;
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.fixture-filmstrip {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: clamp(135px, 38vw, 190px);
+  border-radius: 14px;
+  pointer-events: none;
+}
+.live-directory .fixture-stage h2 {position:relative}
+.live-directory .fixture-stage h2 small {
+  opacity: 1;
+  background: var(--paper);
+  padding: 6px 9px;
+  border-radius: 50%;
+}
+.live-directory .fixture-stage h2 > * {
+  box-shadow: 0 2px 6px #0001;
+}
+@media (prefers-reduced-motion: no-preference) {
+
+  .live-directory .fixture-card h2 .team-badge {
+    --entry-x: -24px;
+    animation: fixture-faceoff .65s .12s cubic-bezier(.2,.75,.25,1) backwards,
+               fixture-float 4s .77s ease-in-out infinite;
+    transition: scale .22s ease-out;
+  }
+  .live-directory .fixture-card h2 .team-badge:last-child {
+    --entry-x: 24px;
+    animation-delay: .12s, 1.35s;
+  }
+  .live-directory .fixture-card h2 small {
+    animation: fixture-versus .42s .46s ease-out backwards;
+  }
+  .live-directory .fixture-card:is(:hover,:focus-within) h2 .team-badge {scale:1.06}
+}
+@keyframes fixture-faceoff {
+  from {opacity:0;transform:translateX(var(--entry-x)) scale(.86)}
+  68% {opacity:1;transform:translateX(calc(var(--entry-x) * -.16)) scale(1.04)}
+  to {transform:none}
+}
+@keyframes fixture-versus {
+  from {opacity:0;scale:.4}
+  65% {scale:1.22}
+  to {scale:1}
+}
+@keyframes fixture-float {
+  50% {translate:0 -3px}
+}

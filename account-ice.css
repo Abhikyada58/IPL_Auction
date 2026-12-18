@@ -57,3 +57,4 @@
   to{box-shadow:0 24px 70px #142f5244,inset 0 0 36px #94caffbb}
 }
 @keyframes thaw{0%,26%{backdrop-filter:blur(12px)}65%,100%{backdrop-filter:blur(0)}}
+.account-ice #account .reset-link {display:block;background:transparent;border:0;box-shadow:none;color:inherit;text-decoration:underline;text-underline-offset:3px;padding:8px 0;font-size:14px;cursor:pointer}

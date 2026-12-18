@@ -113,3 +113,8 @@ create unique index if not exists live_auction_fixture on public.live_auctions
   (match_day,least(home,away),greatest(home,away));
 alter table public.live_auctions enable row level security;
 revoke all on public.live_auctions from anon, authenticated;
+
+-- Only a digest of the latest recovery code is stored.
+alter table public.cricverse_accounts
+  add column if not exists reset_digest text,
+  add column if not exists reset_expires timestamptz;

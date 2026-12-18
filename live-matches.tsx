@@ -1,3 +1,4 @@
+import { FixtureFilmstrip } from './auction-gallery'
 import { franchises, type Room } from './auction'
 import { OriginButton } from './components/ui/origin-button'
 import { TeamBadge } from './team-badge'
@@ -75,7 +76,10 @@ export function LiveMatches({admin=false,revision=0,onRoom}:{
         <header><time>{match.day===today()?'Today':new Date(match.day+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})} · {match.kickoff} IST</time>
           <strong data-open={match.open}>{match.open?'Open':'Closed'}</strong>
         </header>
-        <h2><TeamBadge team={match.home}/><small>vs</small><TeamBadge team={match.away}/></h2>
+        <div className="fixture-stage">
+          {!admin && <FixtureFilmstrip home={match.home} away={match.away}/>}
+          <h2><TeamBadge team={match.home}/><small>vs</small><TeamBadge team={match.away}/></h2>
+        </div>
         {admin ? <OriginButton disabled={busy} onClick={()=>save({open:!match.open},match)}>{match.open?'Close auction':'Reopen auction'}</OriginButton>
           : match.open && <div className="fixture-actions">
             <OriginButton className="primary" onClick={()=>onRoom?.(match,'create')}>Create Room</OriginButton>
