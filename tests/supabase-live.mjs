@@ -48,7 +48,7 @@ async function run() {
   }
   stage = 'auction start'
   const start = await action(a,'start')
-  const bid = version=>({type:'bid',code,version,id:randomUUID()})
+  const bid = version=>({type:'bid',increase:1,code,version,id:randomUUID()})
   stage = 'opening bid and broadcast'
   const t = performance.now()
   const opening = await send(a,'action',bid(start.version))
@@ -72,6 +72,9 @@ async function run() {
   assert.equal(winner.bid.amount,opening.data.bid.amount+1)
   await verify(winner.version)
   stage = 'sale and purse'
+  for(let i=0;i<180 && !a.events.some(e=>e.s.phase==='closed');i++) await sleep(100)
+  const closed=a.events.find(e=>e.s.phase==='closed').s
+  await action(a,'sold',{lot:closed.index,version:closed.version})
   for(let i=0;i<180 && !clients.every(p=>p.events.some(e=>e.s.phase==='sold'));i++) await sleep(100)
   for(const p of clients){
     const sold = p.events.find(e=>e.s.phase==='sold').s

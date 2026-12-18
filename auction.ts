@@ -17,9 +17,11 @@ export type Room = {
   bidSeconds?: number;
   skipped?: string[];
   highestBidder?: string;
-  bidHistory?: { lot: number; team: Franchise; amount: number; at: number }[];
+  remainingMs?: number
+  results?: { lot:number; outcome:'sold'|'unsold'; team?:Franchise; price?:number; at:number }[]
+  bidHistory?: { lot: number; team: Franchise; amount: number; at: number; bidder?:string }[];
   pool: Player[]; index: number; version: number;
-  phase: 'waiting' | 'bidding' | 'sold' | 'unsold' | 'complete';
+  phase: 'waiting' | 'ready' | 'bidding' | 'paused' | 'closed' | 'transition' | 'sold' | 'unsold' | 'complete';
   deadline: number | null; bid: { team: Franchise; amount: number } | null;
 }
 
@@ -32,7 +34,7 @@ export function squadFull(room: Room, team?: Franchise) {
 
 // Franchise codes remain stable internal keys for persisted squads and bids.
 export function assignLobbyTeams(room: Room) {
-  if (room.phase !== 'waiting') return
+  if (!inLobby(room)) return
   for (const [id, member] of Object.entries(room.members)) {
     if (member.team || member.exited) continue
     const slot = franchises.find(code => !room.teams[code])
@@ -43,18 +45,24 @@ export function assignLobbyTeams(room: Room) {
   }
 }
 
+export function inLobby(room: Room) {
+  return room.phase === 'waiting' || room.phase === 'ready'
+}
+
+export function lobbyReady(room: Room) {
+  return Object.keys(room.teams).length === room.limit &&
+    Object.values(room.members).every(m => m.team && m.ready)
+}
+
 export function isLiveAuction(room: Room) {
-  return room.phase === 'bidding' || room.phase === 'sold' || room.phase === 'unsold'
+  return !inLobby(room) && room.phase !== 'complete'
 }
 
 export const bidIncrements = [1, 5, 10] as const
 export type BidIncrement = typeof bidIncrements[number]
 
-export function nextBid(room: Room, increase?: BidIncrement) {
-  const bid = room.bid?.amount
-  if (bid === undefined) return room.pool[room.index]?.base ?? 0
-  const increment = bid < 100 ? 5 : bid < 200 ? 10 : bid < 500 ? 20 : 25
-  return bid + (increase ?? increment)
+export function nextBid(room: Room, increase: BidIncrement) {
+  return (room.bid?.amount ?? room.pool[room.index]?.base ?? 0) + increase
 }
 
 export function biddingDeadline(room: Room, now: number) {
@@ -69,55 +77,65 @@ export function holdsHighestBid(room: Room, userId: string) {
 
 export const resultDurationMs = 2500
 
-function settle(room: Room, now: number) {
-  // Recheck stored bids on every settlement path, including timer expiry and exits.
-  if (room.bid && squadFull(room, room.bid.team)) {
+export const transitionMs = 600
+
+export function decide(room: Room, outcome: 'sold'|'unsold', now: number) {
+  const player = room.pool[room.index]
+  if (room.phase !== 'closed' || !player || room.results?.some(r=>r.lot===room.index))
+    return 'Wait for bidding to close on the current player.'
+  const bid = room.bid
+  const results = room.results ??= []
+  if (outcome === 'sold') {
+    if (!bid) return 'A highest bid is required to sell.'
+    const team = room.teams[bid.team]
+    if (!team || squadFull(room,bid.team) || !Number.isSafeInteger(bid.amount) ||
+        bid.amount <= player.base || bid.amount > team.purse ||
+        !room.highestBidder || room.members[room.highestBidder]?.team !== bid.team)
+      return 'The current bid is not eligible for sale.'
+    if (Object.values(room.teams).some(t=>t.squad.some(p=>p.id===player.id)))
+      return 'This player already belongs to a team.'
+    team.squad.push({...player, price:bid.amount})
+    team.purse -= bid.amount
+    results.push({lot:room.index, outcome, team:bid.team, price:bid.amount, at:now})
+  } else {
+    results.push({lot:room.index, outcome, at:now})
     room.bid = null
     delete room.highestBidder
   }
-  if (room.bid) {
-    const team = room.teams[room.bid.team]!
-    team.squad.push({ ...room.pool[room.index], price: room.bid.amount })
-    team.purse -= room.bid.amount
-    room.phase = 'sold'
-  } else room.phase = 'unsold'
+  room.phase = outcome
   room.deadline = now + resultDurationMs
 }
 
-export function settleIfUncontested(room: Room, now: number) {
-  if (room.phase !== 'bidding') return
-  const remaining = Object.entries(room.members).filter(([id, member]) =>
-    member.team && !member.exited && !squadFull(room, member.team) && !room.skipped?.includes(id))
-  if (room.bid) {
-    const openingRaise = nextBid(room, bidIncrements[0])
-    const canChallenge = remaining.some(([, member]) =>
-      member.team !== room.bid?.team && (room.teams[member.team!]?.purse ?? 0) >= openingRaise)
-    if (!canChallenge) settle(room, now)
-  } else if (!remaining.length) settle(room, now)
-}
-
+// Advance only one boundary per locked mutation, even after a long outage.
 export function advance(room: Room, now: number) {
   if (isLiveAuction(room) && Object.values(room.members).every(member => member.exited)) {
-    // Honor a committed bid once, even if the last manager leaves mid-lot.
-    if (room.phase === 'bidding' && room.bid) settle(room, now)
     room.phase = 'complete'
     room.deadline = null
-    room.index = room.pool.length
-    room.bid = null
-    delete room.highestBidder
-    delete room.skipped
+    delete room.remainingMs
     return true
   }
   if (room.deadline === null || now < room.deadline) return false
-  if (room.phase === 'bidding') settle(room, now)
-  else {
-    const allFull = Object.values(room.members).every(m => m.exited || squadFull(room, m.team))
-    room.index = allFull ? room.pool.length : room.index + 1
-    room.bid = null
-    delete room.highestBidder
-    delete room.skipped
-    room.phase = room.index === room.pool.length ? 'complete' : 'bidding'
-    room.deadline = room.phase === 'complete' ? null : biddingDeadline(room, now)
+  switch (room.phase) {
+    case 'bidding':
+      room.phase = 'closed'
+      room.deadline = null
+      break
+    case 'sold':
+    case 'unsold':
+      room.phase = 'transition'
+      room.deadline = now + transitionMs
+      break
+    case 'transition': {
+      const allFull = Object.values(room.members).every(m => m.exited || squadFull(room,m.team))
+      room.index = allFull ? room.pool.length : room.index + 1
+      room.bid = null
+      delete room.highestBidder
+      delete room.skipped
+      room.phase = room.index >= room.pool.length ? 'complete' : 'bidding'
+      room.deadline = room.phase === 'complete' ? null : biddingDeadline(room,now)
+      break
+    }
+    default: return false
   }
   return true
 }

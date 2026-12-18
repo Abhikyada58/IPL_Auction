@@ -201,6 +201,10 @@ details[open] .leaderboard-row::before { transform: rotate(90deg); }
 .bid-options button { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; }
 .bid-options button strong { font-size: 1.05rem; }
 .bid-options button span { font-size: .76rem; }
+.auctioneer.controls { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-block:14px; padding-block:12px; border-block:1px solid var(--line); }
+.auctioneer strong { margin-right:auto; }
+.highest-bid small { flex-basis:100%; text-align:right; overflow-wrap:anywhere; }
+.auction .result.transition { animation:score-tick .3s ease-out; }
 
 .skip-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 .skip-controls span { color: var(--muted); font-size: .83rem; }
