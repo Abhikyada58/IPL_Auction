@@ -66,14 +66,6 @@ update public.fantasy_scoring
 set rules = rules || '[{"key":"duck","label":"Duck (out for 0)","points":-5}]'::jsonb
 where id and not rules @> '[{"key":"duck"}]'::jsonb;
 
--- Strike rate penalties are calculated per performance, not per run.
-update public.fantasy_scoring
-set rules = rules || '[{"key":"sr_under_50","label":"Batting strike rate below 50","points":-10}]'::jsonb
-where id and not rules @> '[{"key":"sr_under_50"}]'::jsonb;
-update public.fantasy_scoring
-set rules = rules || '[{"key":"sr_50_to_99","label":"Batting strike rate 50 to below 100","points":-5}]'::jsonb
-where id and not rules @> '[{"key":"sr_50_to_99"}]'::jsonb;
-
 create table if not exists public.fantasy_matches (
   id uuid primary key,
   title text not null,
@@ -81,6 +73,9 @@ create table if not exists public.fantasy_matches (
   published boolean not null default false,
   revision integer not null default 1
 );
+
+-- The optional scorecard worker uses this to detect subsequent manual corrections.
+alter table public.fantasy_matches add column if not exists feed_revision integer;
 
 create table if not exists public.fantasy_performances (
   match_id uuid not null references public.fantasy_matches(id) on delete cascade,

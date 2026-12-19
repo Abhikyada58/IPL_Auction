@@ -1,3 +1,4 @@
+import { effectiveRules, scoredStat, scoringRules } from './scoring.js'
 import { randomUUID } from 'node:crypto'
 import { Router, json } from 'express'
 import type pg from 'pg'
@@ -31,15 +32,6 @@ const matchSchema = z.object({
   })).max(80).refine(rows => new Set(rows.map(row => row.playerId)).size === rows.length)
 })
 
-// Compare unrounded runs/balls per match. Missing inputs and zero balls earn no penalty.
-const scoredStat = `(case r.key
-  when 'sr_under_50' then case when (p.stats->>'runs')::numeric * 2 < (p.stats->>'balls_faced')::numeric then 1 else 0 end
-  when 'sr_50_to_99' then case when (p.stats->>'runs')::numeric * 2 >= (p.stats->>'balls_faced')::numeric
-    and (p.stats->>'runs')::numeric < (p.stats->>'balls_faced')::numeric then 1 else 0 end
-  else coalesce((p.stats->>r.key)::numeric, 0) end) * r.points`
-const scoringRules = `cross join public.fantasy_scoring s
-       left join lateral jsonb_to_recordset(s.rules) as r(key text, points numeric) on true`
-
 function ranks(room: Room, points: Map<string, number>) {
   const standings = Object.entries(room.teams).map(([team, squad]) => {
     const players = squad.squad.map(player => ({
@@ -69,7 +61,7 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
   })
 
   async function rules() {
-    const { rows } = await db.query<{ rules: ScoringRule[] }>('select rules from public.fantasy_scoring where id')
+    const { rows } = await db.query<{ rules: ScoringRule[] }>('select rules from (select '+effectiveRules+' as rules from public.fantasy_scoring s where id) preset')
     return rows[0].rules
   }
 

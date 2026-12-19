@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "npm run typecheck && npm run build && node --import tsx tests/multiplayer.mjs --navigation && node --import tsx tests/multiplayer.mjs && node --import tsx tests/multiplayer.mjs --late-bid",
+    "fantasy:sync": "tsx sync-fantasy.ts",
     "dev": "tsx start.ts",
     "build": "vite build",
     "start": "tsx start.ts",

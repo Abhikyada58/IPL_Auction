@@ -1,3 +1,4 @@
+import { scoringNote } from './scoring'
 import { OriginButton } from './components/ui/origin-button'
 import { PointsWallet, type GuideChoice } from './points-wallet'
 import { useEffect, useState } from 'react'
@@ -41,6 +42,7 @@ export function AuctionGuide(){
       </article>}
       {selected==='points' && <article>
         <h3>Fantasy points</h3>
+        <p>{scoringNote}</p>
         {rules === undefined ? <p role="status">Loading scoring rules…</p> :
           rules === null ? <p role="alert">Scoring rules unavailable. <OriginButton onClick={()=>retry(n=>n+1)}>Retry</OriginButton></p> :
           !rules.length ? <p>No scoring rules have been set yet.</p> :

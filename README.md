@@ -25,3 +25,54 @@ The player pool includes every active player when an auction starts. Removing a 
 Player profiles support nationality and an optional HTTPS photograph URL in the Admin Panel. Live cards show statistics from published matches. Leaderboard arrows compare each franchise's current rank with its rank before the latest published match, ordered by match date.
 
 During live bidding, Skip Player passes on that lot for the current manager. The manager who placed the highest bid cannot skip while it leads. A lot sells early when no eligible manager can outbid the leader, or closes unsold when everyone passes without a bid. Skips reset when the next lot opens.
+
+## T20 fantasy scoring and optional live feed
+
+The base preset expands to 26 rules at read time. Saving the rules
+in Admin stores the expanded list. The values are house rules, not an official
+IPL formula. Stat counts are per player per match. Use legal balls, not decimal
+overs. A batting milestone, wicket haul, strike rate and economy each use a
+single band. The homepage and room rules show the point amounts. As before,
+published match scores count across rooms for every player on a roster.
+
+### One-time setup
+
+1. Get a CricketData subscription with live IPL coverage and access to
+   [Series Info and Match Scorecard](https://cricketdata.org/python-code-samples/).
+   Verify latency, redistribution rights and quota with the provider. Use the
+   actual IPL season UUID from their series directory. The worker trusts that
+   selection. Do not enter an individual match ID or an auction room code.
+2. Use a trusted Node worker with this repo and npm ci. Provide DATABASE_URL,
+   CRICKETDATA_API_KEY and CRICKETDATA_SERIES_ID as private environment variables.
+   The local command also reads .env. Never prefix secrets with VITE_.
+3. For existing databases apply just this additive statement before enabling
+   publication. Fresh schema.sql installations include it.
+
+   ```sql
+   alter table public.fantasy_matches add column if not exists feed_revision integer;
+   ```
+
+4. During a match, run npm run fantasy:sync without flags. It reads the
+   schedule and checks active scorecards against the player pool without writes.
+   Compare the raw provider data and point totals with a real match before
+   enabling automatic publication. To resolve unmatched or ambiguous names set
+   CRICKETDATA_PLAYER_MAP to a JSON object mapping provider player IDs to local
+   auction_players.id strings. Exact normalized names are used otherwise.
+5. Run npm run fantasy:sync -- --watch --publish as a supervised, always-on
+   process separate from the web service. Stop it to pause imports. Alternatively
+   schedule npm run fantasy:sync -- --publish once per minute on a trusted host.
+   Use only one scheduler. Deploying the website alone does not run the worker.
+
+### Operations
+
+Watch mode checks the series every 30 minutes and polls each scorecard about
+once a minute for six hours after the scheduled start (up to about 360 requests
+per game plus schedule calls). It uses the scheduled date in India. Check worker
+logs for delayed, incomplete or unmatched data. A match outside that window,
+a super over, an abandoned match or a provider correction after the window needs
+admin review. Unpublishing or editing an imported match in Admin pauses further
+imports for it. The importer skips a new match when an existing manual match
+shares its date. Avoid importing the same event manually under another ID.
+Live points are provisional. Room standings refresh every minute while visible.
+The source is a scorecard, not ball-by-ball tracking. No inferred dot-ball,
+playing XI or direct-hit bonuses are awarded.

@@ -1,3 +1,4 @@
+import { scoringNote, isDerived, retiredKeys } from './scoring'
 import { LiveMatches } from './live-matches'
 import { OriginButton } from './components/ui/origin-button'
 import type { Room } from './auction'
@@ -22,6 +23,7 @@ export async function fantasyRequest<T>(path: string, method = 'GET', body?: unk
 export function Rules({ rules }: { rules: ScoringRule[] }) {
   return <details className="fantasy-rules">
     <summary>Scoring rules</summary>
+    <p>{scoringNote}</p>
     {rules.length ? <table><thead><tr><th scope="col">Performance</th><th scope="col">Points per unit</th></tr></thead>
       <tbody>{rules.map(rule => <tr key={rule.key}><td>{rule.label}</td><td>{rule.points}</td></tr>)}</tbody></table>
       : <p>No scoring rules configured.</p>}
@@ -35,10 +37,12 @@ export function RoomStandings({ teams, code, revision, myTeam, compact = false, 
   const [error, setError] = useState('')
   useEffect(() => {
     let current = true
-    fantasyRequest<Standing[]>('/leaderboard/' + code).then(data => {
+    const refresh = () => fantasyRequest<Standing[]>('/leaderboard/' + code).then(data => {
       if (current) { setResult(data); setError('') }
     }).catch(err => { if (current) setError(err.message) })
-    return () => { current = false }
+    void refresh()
+    const timer=setInterval(()=>{if(!document.hidden)void refresh()},60000)
+    return () => { current = false; clearInterval(timer) }
   }, [code, revision, complete])
   const rows = result ?? []
   const [selected, select] = useState<Standing['team']>()
@@ -228,7 +232,7 @@ export function AdminPanel() {
       if (value === '') delete stats[key]
       else stats[key] = Number(value)
       if (key === 'runs' || key === 'dismissed') {
-        if (key === 'runs' && stats.runs === 0 && stats.dismissed == null) stats.dismissed = 1
+        if (key === 'runs' && stats.runs == null) delete stats.dismissed
         if (stats.runs === 0 && stats.dismissed === 1) stats.duck = 1
         else delete stats.duck
       }
@@ -251,20 +255,25 @@ export function AdminPanel() {
   const updateRule = (index: number, rule: Partial<ScoringRule>) =>
     setRules(previous => previous.map((value, i) => i === index ? { ...value, ...rule } : value))
 
-  const isRateRule = (key:string) => key === 'sr_under_50' || key === 'sr_50_to_99'
   const duckRule = data?.rules.find(rule=>rule.key==='duck')
-  const editColumns = (data?.rules ?? []).filter(rule=>!isRateRule(rule.key) && rule.key !== 'duck')
-  if (data?.rules.some(rule=>isRateRule(rule.key))) {
+  const editColumns = (data?.rules ?? []).filter(rule=>!isDerived(rule.key))
+  if (data?.rules.some(rule=>isDerived(rule.key))) {
     if (!editColumns.some(rule=>rule.key==='runs')) editColumns.unshift({key:'runs',label:'Runs',points:0})
     if (!editColumns.some(rule=>rule.key==='balls_faced')) {
       editColumns.splice(editColumns.findIndex(rule=>rule.key==='runs')+1,0,{key:'balls_faced',label:'Balls faced',points:0})
     }
   }
+  if(data?.rules.some(rule=>rule.key.startsWith('economy_'))){
+    for(const [key,label] of [['balls_bowled','Legal balls bowled'],['runs_conceded','Runs conceded']]){
+      if(!editColumns.some(rule=>rule.key===key)) editColumns.push({key,label,points:0})
+    }
+  }
   const extraKeys = new Set(match.performances.flatMap(row => Object.keys(row.stats)))
+  for (const key of retiredKeys) extraKeys.delete(key)
   extraKeys.delete('duck')
   extraKeys.delete('dismissed')
   for (const rule of editColumns) extraKeys.delete(rule.key)
-  for (const key of extraKeys) if (!isRateRule(key)) editColumns.push({ key, label: key, points: 0 })
+  for (const key of extraKeys) if (!isDerived(key)) editColumns.push({ key, label: key, points: 0 })
   const available = data?.players.filter(item => !match.performances.some(row => row.playerId === item.id)) ?? []
 
   return <section className="fantasy-admin">
@@ -332,7 +341,7 @@ export function AdminPanel() {
       <h2>Scoring rules</h2>
       <p>Use a unique stat key, a display name and points per unit. Changes apply to all published match stats. Keep a stat key the same when renaming its display label to retain its existing data.</p>
       {rules.map((rule, i) => <div className="admin-rule" key={i}>
-        <label>Stat key<input required readOnly={isRateRule(rule.key)} pattern="[a-z][a-z0-9_]{0,31}" value={rule.key} onChange={e => updateRule(i, { key: e.target.value })}/></label>
+        <label>Stat key<input required readOnly={isDerived(rule.key)} pattern="[a-z][a-z0-9_]{0,31}" value={rule.key} onChange={e => updateRule(i, { key: e.target.value })}/></label>
         <label>Display name<input required maxLength={50} value={rule.label} onChange={e => updateRule(i, { label: e.target.value })}/></label>
         <label>Points per unit<input required type="number" step=".01" min={-100000} max={100000} value={Number.isNaN(rule.points) ? '' : rule.points}
           onChange={e => updateRule(i, { points: e.target.valueAsNumber })}/></label>
@@ -362,15 +371,15 @@ export function AdminPanel() {
         setMatch({ ...match, performances: [...match.performances, row] })
         setNextPlayer('')
       }}>Add performance row</OriginButton>
-      {data.rules.some(rule=>isRateRule(rule.key)) && <p>Enter runs and balls faced to calculate batting strike rate. Only one strike rate penalty applies per match.</p>}
-      {duckRule && <p>Out for 0 earns {duckRule.points} points in addition to any strike rate penalty. Choose Not out for an unbeaten zero. Leave runs blank if the player did not bat.</p>}
+      {data.rules.some(rule=>isDerived(rule.key)) && <p>{scoringNote} Enter legal balls as a count (3.2 overs = 20 balls).</p>}
+      {duckRule && <p>Out for 0 earns {duckRule.points} points. Choose Not out for an unbeaten zero. Leave runs blank if the player did not bat.</p>}
       {match.performances.map(row => <fieldset key={row.playerId}>
         <legend>{data.players.find(item => item.id === row.playerId)?.name ?? row.playerId}</legend>
         <div className="admin-stats">{editColumns.map(rule => <label key={rule.key}>{rule.label}
           <input type="number" min={0} max={100000} value={row.stats[rule.key] ?? ''} onChange={e => updateStats(row.playerId, rule.key, e.target.value)}/>
         </label>)}
           <label>Batting status
-            <select value={row.stats.dismissed ?? (row.stats.runs === 0 ? Number(!!row.stats.duck) : '')}
+            <select required={row.stats.runs===0} value={row.stats.dismissed ?? (row.stats.runs === 0 ? row.stats.duck ? 1 : '' : '')}
               onChange={e=>updateStats(row.playerId,'dismissed',e.target.value)}>
               <option value="" disabled={row.stats.runs === 0}>Select status</option>
               <option value="1">Out{row.stats.runs === 0 && duckRule ? ' ('+duckRule.points+' pts)' : ''}</option>
