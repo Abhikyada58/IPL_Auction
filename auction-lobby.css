@@ -70,8 +70,16 @@ main:not(.cinema) .lobby-hero h2 {
 }
 .lobby-art .batter-spin {
   display:block;width:100%;max-width:clamp(280px,52vh,550px);aspect-ratio:1;
-  position:relative;overflow:hidden;cursor:grab;touch-action:pan-y;user-select:none;
+  position:relative;cursor:grab;touch-action:pan-y;user-select:none;
   filter:drop-shadow(0 12px 12px #6b430527);
+}
+.batter-follow {
+  position:absolute;inset:0;overflow:hidden;pointer-events:none;
+  transform:translate(var(--follow-x,0%),var(--follow-y,0%)) rotate(var(--lean,0deg));
+  transition:transform 240ms cubic-bezier(.2,.75,.3,1);
+}
+@media(prefers-reduced-motion:reduce){
+  .batter-follow {transition:none;transform:none}
 }
 .lobby-art .batter-spin:active {cursor:grabbing}
 .lobby-art button.spin-hint {
@@ -81,7 +89,7 @@ main:not(.cinema) .lobby-hero h2 {
 }
 .lobby-art .spin-hint:before {display:none}
 @media(max-width:760px){
-  .lobby-art .batter-spin {transform:scale(1.1)}
+  .lobby-art .batter-spin {transform:scale(.95)}
   .lobby-art button.spin-hint {margin-top:18px;padding:6px 10px}
 }
 

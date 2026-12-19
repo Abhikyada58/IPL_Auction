@@ -258,6 +258,18 @@ try {
   await until(()=>run('!!document.querySelector(".spin-hint")'))
   await sleep(750)
   const rect=await run('document.querySelector(".batter-spin").getBoundingClientRect().toJSON()')
+  for(const direction of [-1,1]){
+    await cmd('Input.dispatchMouseEvent',{type:'mouseMoved',
+      x:rect.left+rect.width*(.5+.3*direction),y:rect.top+rect.height*(.5+.3*direction)})
+    await sleep(350)
+    const [dx,dy,visible]=await run(`(()=>{
+      const matrix=new DOMMatrix(getComputedStyle(document.querySelector('.batter-follow')).transform)
+      return [matrix.e,matrix.f,getComputedStyle(document.querySelector('.spin-front')).visibility]
+    })()`)
+    assert(dx*direction>0 && dy*direction>0)
+    assert.equal(visible,'visible')
+  }
+  console.log('PASS mouse follows both axes with original player visible')
   await run(`window.views=new Set();new MutationObserver(()=>{
     const img=document.querySelector('.spin-views')
     if(getComputedStyle(img).visibility==='visible')views.add(getComputedStyle(img).transform)
