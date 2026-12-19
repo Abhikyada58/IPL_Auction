@@ -100,7 +100,7 @@ if(process.argv.includes('--skip')){
    assert.ifError(result.error)
    return result.data
  }
- for(const scenario of ['last opponent','skip first','three teams','all skip']){
+ for(const scenario of ['last opponent','skip first','three teams','all skip','exit before bid','exit after bid']){
    const players=scenario==='three teams'?[a,b,c]:[a,b]
    const {code}=await send(a,'create',{name:'Skip test',manager:'Host',limit:players.length,budget:500})
    const act=(s,type,extra={})=>send(s,'action',{code,type,...extra})
@@ -112,6 +112,18 @@ if(process.argv.includes('--skip')){
    if(scenario==='all skip'){
      await skip(a)
      assert.equal((await skip(b)).phase,'unsold')
+   }else if(scenario.startsWith('exit')){
+     const exitFirst=scenario==='exit before bid'
+     const leave=()=>act(b,'exit')
+     const actions=exitFirst?[leave,bid]:[bid,leave]
+     await actions[0]()
+     assert.equal(rooms.get(code).phase,'bidding')
+     await actions[1]()
+     const result=rooms.get(code)
+     assert.equal(result.phase,'sold')
+     assert.equal(result.results.length,1)
+     assert.equal(result.teams.CSK.squad.length,1)
+     assert.equal(result.teams.CSK.purse,295)
    }else{
      if(scenario==='skip first')await skip(b)
      await bid()

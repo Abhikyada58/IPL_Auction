@@ -163,6 +163,7 @@ async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
     const now = row.rows[0].sampled.getTime()
     const changed = await apply(room, client, now)
     if (changed) {
+      settleUncontestedLot(room, now)
       if (inLobby(room)) room.phase = lobbyReady(room) ? 'ready' : 'waiting'
       room.version++
       await client.query('update public.auction_rooms set state = $2, deadline = $3 where code = $1',
@@ -175,8 +176,8 @@ async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
 }
 
 // Settle early under the same room lock used for timer expiry.
-function settleSkippedLot(room: Room, now: number) {
-  if (room.phase !== 'bidding' || !room.skipped?.length) return
+function settleUncontestedLot(room: Room, now: number) {
+  if (room.phase !== 'bidding' || (!room.bid && !room.skipped?.length)) return
   const challenger = Object.entries(room.members).some(([id, member]) =>
     member.team && member.team !== room.bid?.team && !member.exited &&
     !room.skipped?.includes(id) && !squadFull(room, member.team) &&
@@ -419,7 +420,6 @@ io.on('connection', socket => {
         requireRule(!holdsHighestBid(room, uid), 'Your highest bid is committed.')
         room.skipped ??= []
         room.skipped.push(uid)
-        settleSkippedLot(room, now)
         return true
       }
       if (action.type === 'bid') {
@@ -440,7 +440,6 @@ io.on('connection', socket => {
         room.bidHistory.push({ lot: room.index, team: member.team, bidder: uid, amount, at: now })
         room.highestBidder = uid
         room.deadline = biddingDeadline(room, now)
-        settleSkippedLot(room, now)
         return true
       }
       requireRule(inLobby(room), 'The lobby is locked.')
