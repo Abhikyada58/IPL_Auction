@@ -1,6 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
 
-export function LobbyBatter(){
+import { BatterJersey } from './batter-jersey'
+
+export function LobbyBatter({jersey}:{jersey?:string|null}){
   const surface=useRef<HTMLDivElement>(null)
   useEffect(()=>{
     const player=surface.current!
@@ -76,6 +78,7 @@ export function LobbyBatter(){
       <img className="spin-views" draggable={false} src="/batter-turn.png" alt="" onLoad={()=>setLoaded(true)}
         style={{visibility:frame?'visible':'hidden',transform:'translate('+(-100*(frame%3)/3)+'%,'+(-100*Math.floor(frame/3)/3)+'%)'}}/>
       <img className="spin-front" draggable={false} src="/lobby-batter.png" alt="" style={{visibility:frame?'hidden':'visible'}}/>
+      {jersey && <BatterJersey team={jersey} frame={frame}/>}
       </div>
     </div>
     {loaded && <button type="button" className="spin-hint" onClick={()=>setSpinning(!spinning)}>

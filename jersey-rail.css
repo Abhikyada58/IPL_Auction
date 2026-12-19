@@ -157,3 +157,5 @@ html[data-theme=dark] dialog.kit-roster[data-team] .roster-list header button:ho
   text-shadow:0 1px 4px #000;
 }
 [data-theme=dark] .kit-roster .roster-list ul {scrollbar-color:var(--name) transparent}
+.kit-roster header>div {min-width:0;overflow-wrap:anywhere}
+.kit-roster header button {flex:none}

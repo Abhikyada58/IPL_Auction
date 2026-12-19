@@ -11,6 +11,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import assert from 'node:assert/strict'
 let adminSession=false
 const fixtures=new Map()
+const avatars=new Map()
 let rejectDelete=false, deletes=0
 let delayedBid=false
 let busyBid=false
@@ -49,7 +50,14 @@ async function query(sql,args=[]){
  if(sql.includes('order by code'))return rows(...[...rooms.values()].filter(item=>item.members[code]).map(state=>({state})))
  if(sql.includes('select state from public.auction_rooms') && sql.includes('members'))return room?.members[uid]?rows({state:room}):rows()
  if(sql.includes('select rules'))return rows({rules:[]})
- if(sql.includes('select a.id, a.is_admin')) return rows({id:code,is_admin:adminSession,expires_at:new Date(Date.now()+3600000)})
+ if(sql.includes('select id, avatar_team from public.cricverse_accounts'))
+   return rows(...code.map(id=>({id,avatar_team:avatars.get(id)})))
+ if(sql.includes('from public.cricverse_sessions s') && sql.includes('join public.cricverse_accounts a'))
+   return rows({id:code,avatar_team:avatars.get(code)??null,is_admin:adminSession,expires_at:new Date(Date.now()+3600000)})
+ if(sql.includes('update public.cricverse_accounts set avatar_team')){
+   avatars.set(args[1],args[0])
+   return rows({})
+ }
  if(sql.includes('jsonb_set')){
    rooms.get(code).deadline=version
    return rows({})
@@ -90,8 +98,20 @@ pg.Pool.prototype.connect=async function(){
 process.env.AUCTION_BIND_HOST='127.0.0.1'
 process.env.PORT='19876'
 process.env.DATABASE_URL='postgres://localhost/test'
-await import('../server.ts')
+const {default:testServer}=await import('../server.ts')
 const base='http://127.0.0.1:19876'
+if(process.argv.includes('--avatar')){
+ const headers={Cookie:'cricverse_session='+'1'.repeat(64),'Content-Type':'application/json'}
+ const save=team=>fetch(base+'/api/auth/avatar',{method:'POST',headers,body:JSON.stringify({team})})
+ assert.equal((await save('invalid')).status,400)
+ assert.equal((await save('CSK')).status,200)
+ const session=await fetch(base+'/api/auth/session',{headers})
+ assert.equal((await session.json()).user.avatar,'CSK')
+ console.log('PASS jersey validation, save and session reload')
+ await new Promise(resolve=>testServer.close(resolve))
+ await sleep(100)
+ process.exit(0)
+}
 if(process.argv.includes('--skip')){
  const {io}=await import('socket.io-client')
  const [a,b,c]=[1,2,3].map(i=>io(base,{forceNew:true,extraHeaders:{Cookie:'cricverse_session='+String(i).repeat(64)}}))
@@ -250,13 +270,65 @@ try {
   const send=(event,data)=>run('s.timeout(4000).emitWithAck('+JSON.stringify(event)+','+JSON.stringify(data)+')')
   return {cmd,run,send,browserContextId,targetId,act:data=>send('action',data)}
  }
- if(process.argv.includes('--spin')){
+ if(process.argv.includes('--palette')){
+  const {cmd,run}=await browser(1)
+  await cmd('Page.navigate',{url:base+'/'})
+  await until(()=>run('!!document.querySelector(".profile-kit")'))
+  const colors=new Set()
+  for(const team of ['MI','GT','KKR','RR','SRH','DC','PBKS','LSG','CSK','RCB']){
+    await run('document.querySelector(".profile-kit").click()')
+    await run(`[...document.querySelectorAll(".avatar-picker div button")].find(b=>b.textContent==='${team}').click()`)
+    await until(()=>run(`document.documentElement.dataset.jersey==='${team}' && !document.querySelector(".avatar-picker").open`))
+    await sleep(350)
+    const color=await run('getComputedStyle(document.querySelector("button.launch")).backgroundColor')
+    console.log(team,color)
+    colors.add(color)
+  }
+  assert.equal(colors.size,10)
+  await run('document.querySelector(".theme-toggle").click()')
+  await until(()=>run('document.documentElement.dataset.theme==="dark"'))
+  for(const path of ['/teams','/']){
+    await cmd('Page.navigate',{url:base+path})
+    await sleep(500)
+    await until(()=>run('document.documentElement.dataset.jersey==="RCB" && document.documentElement.dataset.theme==="dark"'))
+  }
+  console.log('PASS all jersey palettes and dark mode persistence')
+ }else if(process.argv.includes('--roster')){
   const {cmd,run,send}=await browser(1)
+  const {data:{code}}=await send('create',{name:'Roster test',manager:'Host',limit:2,budget:500})
+  const room=rooms.get(code)
+  const captain=crypto.randomUUID()
+  avatars.set(captain,'RCB')
+  room.members[captain]={team:'MI',teamName:'Royal Stars',name:'Guest'}
+  room.teams.MI={captain,purse:300,squad:[{id:'1',name:'Auction Pick',role:'Bowler',nationality:'India',franchise:'CSK',price:200}]}
+  room.phase='complete'
+  await cmd('Emulation.setDeviceMetricsOverride',{width:476,height:686,deviceScaleFactor:1,mobile:true})
+  await cmd('Page.reload')
+  await sleep(450)
+  await until(()=>run('!!document.querySelector(".room-ranks button")'))
+  await run('[...document.querySelectorAll(".room-ranks button")].find(el=>el.textContent.includes("Royal Stars")).click()')
+  await until(()=>run('!!document.querySelector("dialog.kit-roster[open]")'))
+  assert.equal(await run('document.querySelector(".kit-roster").dataset.team'),'RCB')
+  assert.match(await run('document.querySelector("#roster-title").textContent'),/Royal Stars 1/)
+  assert.deepEqual(await run('[...document.querySelectorAll(".roster-list li strong")].map(el=>el.textContent)'),['Auction Pick'])
+  await run('document.querySelector(".roster-shirt").click()')
+  await until(()=>run('document.querySelector(".roster-spin").dataset.back==="true"'))
+  await run('document.querySelector(".roster-list header button").click()')
+  await until(()=>run('!document.querySelector(".kit-roster")'))
+  console.log('PASS manager jersey, custom name, purchased squad, flip and close')
+ }else if(process.argv.includes('--spin')){
+  const {cmd,run,send}=await browser(1)
+  await run(`fetch('/api/auth/avatar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team:'RCB'})}).then(r=>r.ok)`)
   const {data:{code}}=await send('create',{name:'Spin test',manager:'Host',limit:2,budget:500})
   await cmd('Emulation.setDeviceMetricsOverride',{width:476,height:686,deviceScaleFactor:1,mobile:true})
   await cmd('Page.navigate',{url:base+'/teams/'+code+'/auction'})
   await until(()=>run('!!document.querySelector(".spin-hint")'))
-  await sleep(750)
+  await until(()=>run('document.querySelector(".auction-lobby h1").getAnimations().length>0'))
+  await until(()=>run('!document.querySelector(".panel.lobby").getAnimations().length'))
+  assert.equal(await run('getComputedStyle(document.querySelector(".panel.lobby")).opacity'),'1')
+  console.log('PASS lobby title and player entrance')
+  await until(()=>run(`document.querySelector('canvas[data-kit="RCB"]')?.getContext('2d').getImageData(0,0,300,300).data.some(v=>v>0)`))
+  console.log('PASS selected profile jersey on batter')
   const rect=await run('document.querySelector(".batter-spin").getBoundingClientRect().toJSON()')
   for(const direction of [-1,1]){
     await cmd('Input.dispatchMouseEvent',{type:'mouseMoved',
@@ -286,6 +358,13 @@ try {
       else await cmd('Input.dispatchMouseEvent',{type:i===0?'mousePressed':i===10?'mouseReleased':'mouseMoved',x,y,button:'left',buttons:i===10?0:1,clickCount:1})
       await sleep(70)
       angles.push(await run('document.querySelector(".batter-spin").ariaValueNow'))
+      assert(await run(`(()=>{
+        const ctx=document.querySelector('canvas[data-kit="RCB"]').getContext('2d')
+        const helmet=ctx.getImageData(0,0,300,85).data
+        const pants=ctx.getImageData(0,185,300,30).data
+        return helmet.some((v,i)=>i%4===0 && helmet[i+3]>200 && helmet[i+2]>v+15)
+          && pants.some((v,i)=>i%4===0 && pants[i+3]>200 && v>pants[i+2]+60)
+      })()`))
     }
     console.log(touch?'touch':'mouse',angles)
     assert.equal(new Set(angles).size,9)

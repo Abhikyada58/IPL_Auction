@@ -29,6 +29,7 @@ create table if not exists public.cricverse_accounts (
   password_hash text not null
 );
 alter table public.cricverse_accounts add column if not exists email text;
+alter table public.cricverse_accounts add column if not exists avatar_team text;
 alter table public.cricverse_accounts alter column username drop not null;
 create unique index if not exists cricverse_accounts_email_unique
   on public.cricverse_accounts (lower(email));

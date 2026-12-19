@@ -114,9 +114,15 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
        group by p.player_id`, [ids])
     const published = new Map(rows.map(row => [row.player_id, Number(row.total)]))
     const current = ranks(room.state, published)
+    const captains = Object.values(room.state.teams).map(team=>team.captain)
+    const kits = await db.query<{id:string;avatar_team:Standing['team']}>(
+      'select id, avatar_team from public.cricverse_accounts where id=any($1::uuid[]) and avatar_team is not null',
+      [captains.filter(id=>z.uuid().safeParse(id).success)])
+    const jerseys = new Map(kits.rows.map(account=>[account.id,account.avatar_team]))
     const previous = ranks(room.state, new Map(rows.map(row => [row.player_id, Number(row.previous)])))
     res.json(current.map(row => ({
-      ...row, hasPublishedScores: row.players.some(player => published.has(player.id)),
+      ...row, jersey: jerseys.get(room.state.teams[row.team]!.captain),
+      hasPublishedScores: row.players.some(player => published.has(player.id)),
       movement: (previous.find(before => before.team === row.team)?.rank ?? row.rank) - row.rank
     })))
   })

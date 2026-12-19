@@ -1,9 +1,10 @@
 import { scoringNote, isDerived, retiredKeys } from './scoring'
+import {TeamRoster} from './team-roster'
 import { LiveMatches } from './live-matches'
 import { OriginButton } from './components/ui/origin-button'
 import type { Room } from './auction'
 import './points-field.css'
-import { ConfirmAction, Modal } from './confirm-action'
+import { ConfirmAction } from './confirm-action'
 import { useEffect, useState, type FormEvent } from 'react'
 import { TeamBadge } from './team-badge'
 import type { AdminPlayer, Match, Performance, PlayerScore, ScoringRule, Standing } from './fantasy'
@@ -47,11 +48,12 @@ export function RoomStandings({ teams, code, revision, myTeam, compact = false, 
   const rows = result ?? []
   const [selected, select] = useState<Standing['team']>()
   const active = rows.find(row => row.team === selected)
-  const board = active && <Modal title={(active.teamName || active.team)+' · '+points.format(active.total)+' pts'} close={()=>select(undefined)}
-      heading={<><span className="field-team"><small>Rank #{active.rank} · {active.players.length} players</small>{active.teamName || active.team}</span>
-        <span className="field-total"><small>PTS</small>{points.format(active.total)}</span></>}>
-      <PointsField row={active} teams={teams}/>
-    </Modal>
+  const board = active && <TeamRoster team={active.jersey ?? active.team}
+    title={active.teamName || active.team} summary={'Rank #'+active.rank+' · '+points.format(active.total)+' pts'}
+    players={active.players.map(player=>({
+      ...teams?.[active.team]?.squad.find(p=>p.id===player.id), ...player
+    }))}
+    close={()=>select(undefined)}/>
   if (compact) {
     if (error) return <p role="alert">{error}</p>
     if (!result) return <p role="status">Loading team points…</p>
@@ -110,35 +112,6 @@ function ScoreCounter({total}:{total:number}) {
     return () => cancelAnimationFrame(id)
   }, [total])
   return <strong>{points.format(value)} pts</strong>
-}
-
-const fieldPoints = new Intl.NumberFormat(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 2})
-
-function PointsField({row, teams}: {row: Standing; teams?: Room['teams']}) {
-  const squad = teams?.[row.team]?.squad ?? []
-  const groups = new Map(['Wicketkeepers','Batters','All-rounders','Bowlers'].map(label => [label, [] as React.ReactNode[]]))
-  for (const player of row.players) {
-    const info = squad.find(p => p.id === player.id)
-    const role = info?.role || 'Players'
-    const label = role === 'Players' ? role : role + 's'
-    if (!groups.has(label)) groups.set(label, [])
-    const names = player.name.trim().split(/\s+/)
-    const short = names.length > 1 ? names[0][0]+'. '+names.at(-1) : player.name
-    groups.get(label)!.push(<div className="field-player" data-role={role} key={player.id} title={player.name}>
-      <span className="field-photo" aria-hidden="true">
-        {info?.photoUrl && !/default|placeholder/i.test(info.photoUrl) &&
-          <img src={info.photoUrl} alt="" referrerPolicy="no-referrer" onError={e=>e.currentTarget.hidden=true}/>}
-      </span>
-      <b aria-label={player.name}>{short}</b>
-      <span className="field-score">{fieldPoints.format(player.points)} Pts</span>
-    </div>)
-  }
-  return <div className="points-field">
-    {!row.players.length && <p>No players purchased.</p>}
-    {[...groups].map(([label,players]) => players.length > 0 && <section key={label}>
-      <h3>{label === 'Wicketkeepers' ? 'Wicket-keepers' : label === 'Batters' ? 'Batsmen' : label}</h3><div>{players}</div>
-    </section>)}
-  </div>
 }
 
 function FinalScores({ rows, myTeam, select }: { rows: Standing[]; myTeam?: string; select: (team: Standing['team']) => void }) {

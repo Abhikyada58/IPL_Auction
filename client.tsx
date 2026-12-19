@@ -1,10 +1,11 @@
+import { JerseyAvatar } from './jersey-avatar'
 import { LiveMatches, type LiveMatch } from './live-matches'
 import { ThemeToggle } from './components/ui/theme-toggle'
 import { OriginButton } from './components/ui/origin-button'
 import { BrowserRouter, Link, Navigate, Route, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { PageTransition } from './page-transition'
 import { LoadingIndicator, Modal, Toast, ConfirmAction } from './confirm-action'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { io, type Socket } from 'socket.io-client'
 import { bidIncrements, bidTimer, squadFull, squadSize, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type BidIncrement, type Room } from './auction'
@@ -23,7 +24,10 @@ import './royal.css'
 import './teams.css'
 import './theme.css'
 import './auction-lobby.css'
+import './jersey-theme.css'
+import { franchises } from './auction'
 import { LobbyBatter } from './lobby-batter'
+import { enterLobby } from './lobby-intro'
 import { inviteUrl } from './room-invite'
 
 const roomCodePattern = /^[A-Z0-9]{6}$/
@@ -34,7 +38,7 @@ type Reply<T> = { data?: T; error?: string }
 const money = (lakhs: number) => lakhs < 100 ? `₹${lakhs} L` : `₹${(lakhs / 100).toFixed(2)} Cr`
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.'
 
-type User = { id: string; admin?: boolean }
+type User = { avatar?:string|null; id: string; admin?: boolean }
 
 async function authRequest(mode: string, body?: object): Promise<{ user: User | null }> {
   const response = await fetch('/api/auth/' + mode, body ? {
@@ -74,6 +78,13 @@ function App() {
   const invite = new URLSearchParams(search).get('room')?.trim().toUpperCase() ?? ''
   const [revision, refreshTeams] = useState(0)
   const [session, setSession] = useState<User | null>(null)
+  useLayoutEffect(()=>{
+    const root=document.documentElement
+    const jersey=franchises.find(team=>team===session?.avatar)
+    if(jersey)root.dataset.jersey=jersey
+    else delete root.dataset.jersey
+    return ()=>{delete root.dataset.jersey}
+  },[session?.avatar])
   const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState('')
   const [recovery,setRecovery] = useState<'request'|'verify'|'done'>()
@@ -368,6 +379,7 @@ function App() {
       const panel=document.querySelector<HTMLElement>('.account-ice')
       if(panel && !document.hidden)breakIce(panel)
       setPassword('')
+      if(registering && user) sessionStorage.setItem("chooseJersey",user.id)
       setSession(user)
       if (state?.choice === 'live') {
         navigate('/teams/live', {replace:true})
@@ -585,6 +597,10 @@ function App() {
         {roomDialog==='create'?createForm:joinForm}
       </Modal>
   if(loading)return <LoadingIndicator>Restoring session…</LoadingIndicator>
+  const avatar=session && <JerseyAvatar id={session.id} team={session.avatar} save={async team=>{
+    const {user}=await authRequest('avatar',{team})
+    if(user) setSession(current=>current?.id===user.id?user:current)
+  }}/>
   if (livePage) {
     return <main className="live-directory">
       <header className="masthead cv-header">
@@ -592,7 +608,7 @@ function App() {
         <nav><OriginButton as="link" to="/">Home</OriginButton>
           {session ? <OriginButton as="link" to="/teams">My Teams</OriginButton> :
             <OriginButton onClick={()=>navigate('/login',{state:{choice:'live'}})}>Sign in</OriginButton>}
-          <ThemeToggle/>
+          {avatar}<ThemeToggle/>
         </nav>
       </header>
       <h1 className="live-title">Live Match Auction</h1>
@@ -609,7 +625,7 @@ function App() {
   if(!session || (pathname==='/' && !invite)){
     if(!['/','/login','/signup'].includes(pathname) || (pathname==='/' && invite))
       return <Navigate to={'/login'+search} replace/>
-    return <><Landing profile={session ? name || 'Manager' : undefined} invite={pathname!=='/'} pending={pending} onStart={mode=>{
+    return <><Landing avatar={avatar} profile={session ? name || 'Manager' : undefined} invite={pathname!=='/'} pending={pending} onStart={mode=>{
       setError('')
       if(mode==='live'){navigate('/teams/live');return}
       if(mode==='logout'){
@@ -687,7 +703,7 @@ function App() {
           : <OriginButton as="link" to="/teams">My Teams</OriginButton>}
         {session.admin && <OriginButton as="link" to="/admin" aria-current={adminPage?'page':undefined}>Admin Panel</OriginButton>}
         {!dashboard && <OriginButton disabled={pending} onClick={logout}>Logout</OriginButton>}
-        <ThemeToggle/>
+        {avatar}<ThemeToggle/>
       </nav>
     </header>}
     {deleteError && <Toast error message={deleteError} dismiss={()=>setDeleteError('')}/> }
@@ -709,7 +725,7 @@ function App() {
       {member ? <RoomStandings teams={room.teams} key={room.code} code={room.code} complete={room.phase==='complete'} revision={fantasyRevision+squadRevision} myTeam={member.team}/> : <p>Scoreboards are for room members.</p>}
     </section>
     : <>
-      <div className={inLobby(room) ? 'auction-lobby' : undefined}>
+      <div ref={inLobby(room) ? enterLobby : undefined} className={inLobby(room) ? 'auction-lobby' : undefined}>
       <header className="masthead roomline auction-room-header">
         <div><h1>{room.name}</h1><p>{ready ? 'Connected' : 'Reconnecting…'} · Room {room.code}</p></div>
         <div className="controls">
@@ -729,7 +745,7 @@ function App() {
           <h2>Build your<br/><em>dream team</em></h2>
           <p>Invite your friends and ready up. The host can start once everyone is ready.</p>
         </div>
-        <LobbyBatter/>
+        <LobbyBatter jersey={session.avatar}/>
       </div>}
       {room.liveMatch && <p className="eyebrow">Player pool · {room.liveMatch.home} and {room.liveMatch.away} only</p>}
       {inLobby(room) && <section className="panel lobby">

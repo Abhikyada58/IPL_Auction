@@ -1,3 +1,4 @@
+import { franchises } from './auction.js'
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { json, type Express } from 'express'
@@ -26,8 +27,8 @@ function sessionHash(header?: string) {
 export function installAuth(app: Express, io: Server, db: pg.Pool) {
   async function lookup(hash: string | null) {
     if (!hash) return undefined
-    const { rows } = await db.query<{ id: string; expires_at: Date; is_admin: boolean }>(
-      `select a.id, a.is_admin, s.expires_at from public.cricverse_sessions s
+    const { rows } = await db.query<{ id: string; expires_at: Date; is_admin: boolean; avatar_team:string|null }>(
+      `select a.id, a.avatar_team, a.is_admin, s.expires_at from public.cricverse_sessions s
        join public.cricverse_accounts a on a.id=s.account_id
        where s.token_hash=$1 and s.expires_at > now()`, [hash])
     return rows[0]
@@ -41,7 +42,15 @@ export function installAuth(app: Express, io: Server, db: pg.Pool) {
   })
   app.get('/api/auth/session', async (req, res) => {
     const account = await lookup(sessionHash(req.headers.cookie))
-    res.json({ user: account ? { id: account.id, admin: account.is_admin } : null })
+    res.json({ user: account ? { id: account.id, admin: account.is_admin, avatar:account.avatar_team } : null })
+  })
+  app.post('/api/auth/avatar', async (req,res)=>{
+    const account=await lookup(sessionHash(req.headers.cookie))
+    if(!account) return res.status(401).json({error:'Sign in to change your jersey.'})
+    const result=z.enum(franchises).safeParse(req.body?.team)
+    if(!result.success) return res.status(400).json({error:'Choose a valid jersey.'})
+    await db.query('update public.cricverse_accounts set avatar_team=$1 where id=$2',[result.data,account.id])
+    res.json({user:{id:account.id,admin:account.is_admin,avatar:result.data}})
   })
   app.post('/api/auth/:mode', limit, async (req, res) => {
     if (!req.is('application/json')) {
@@ -172,7 +181,8 @@ export function installAuth(app: Express, io: Server, db: pg.Pool) {
       io.in(oldHash).disconnectSockets(true)
     }
     await db.query('delete from public.cricverse_sessions where account_id=$1 and expires_at <= now()', [id])
-    res.cookie(cookie, token, { ...cookieOptions, maxAge: lifetime }).json({ user: { id, admin: (await lookup(digest(token)))?.is_admin ?? false } })
+    const profile=await lookup(digest(token))
+    res.cookie(cookie, token, { ...cookieOptions, maxAge: lifetime }).json({ user: { id, admin: profile?.is_admin ?? false, avatar:profile?.avatar_team } })
   })
 
   io.use(async (socket, next) => {

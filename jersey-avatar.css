@@ -1,0 +1,17 @@
+body button.profile-kit,body .royal .bar button.profile-kit {
+  display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;
+  padding:2px;border-radius:50%;background:#fff6cc;color:#191919;
+  border:2px solid #ffd81f;overflow:hidden
+}
+.profile-kit img {width:32px;height:32px;object-fit:contain}
+.avatar-picker {width:min(94vw,570px);padding:22px;max-height:86dvh;border:1px solid var(--line);border-radius:22px;background:var(--paper);color:var(--ink);margin:auto;overscroll-behavior:contain}
+.avatar-picker::backdrop {background:#10121888;backdrop-filter:blur(7px)}
+.avatar-picker h2 {font-size:1.35rem;margin:4px 40px 0 0}
+.avatar-picker p {font-size:14px}
+.avatar-picker .avatar-close {float:right;border-radius:50%;width:36px;height:36px;padding:0;font-size:22px}
+.avatar-picker>div {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.avatar-picker>div button {padding:10px 2px;font-size:12px;background:var(--cream);color:var(--ink);border-radius:14px}
+.avatar-picker>div button:is(:hover,[aria-pressed=true]) {background:#fff2ae;color:#171717;border-color:#e6b900}
+.avatar-picker img {display:block;width:100%;height:clamp(55px,16vw,96px);object-fit:contain;margin-bottom:7px}
+@media(max-width:480px){.avatar-picker>div{grid-template-columns:repeat(3,minmax(0,1fr))}.avatar-picker{padding:16px}}
+@media(prefers-reduced-motion:no-preference){.avatar-picker[open]{animation:kit-in .25s ease-out}@keyframes kit-in{from{opacity:0;transform:translateY(12px)}}}

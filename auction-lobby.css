@@ -64,10 +64,8 @@ main:not(.cinema) .lobby-hero h2 {
   .lobby-art img {height:auto;aspect-ratio:1;transform:scale(1.15)}
   .auction-lobby .lobby .controls button {flex:1}
 }
-@media(prefers-reduced-motion:no-preference){
-  .lobby-art {animation:lobby-enter .55s ease-out}
-  @keyframes lobby-enter {from{opacity:0;transform:translateY(16px) rotate(-4deg)}}
-}
+.lobby-hero > div:first-child > span {display:inline-block}
+.auction-lobby .auction-room-header h1 {width:fit-content;max-width:100%}
 .lobby-art .batter-spin {
   display:block;width:100%;max-width:clamp(280px,52vh,550px);aspect-ratio:1;
   position:relative;cursor:grab;touch-action:pan-y;user-select:none;
@@ -98,3 +96,4 @@ main:not(.cinema) .lobby-hero h2 {
   filter:none;transform:none;pointer-events:none;transition:none;
 }
 .lobby-art .batter-spin img.spin-views {width:300%;height:300%}
+.batter-follow canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
