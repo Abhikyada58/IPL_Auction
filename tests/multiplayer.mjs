@@ -250,7 +250,36 @@ try {
   const send=(event,data)=>run('s.timeout(4000).emitWithAck('+JSON.stringify(event)+','+JSON.stringify(data)+')')
   return {cmd,run,send,browserContextId,targetId,act:data=>send('action',data)}
  }
- if(process.argv.includes('--live-match')){
+ if(process.argv.includes('--spin')){
+  const {cmd,run,send}=await browser(1)
+  const {data:{code}}=await send('create',{name:'Spin test',manager:'Host',limit:2,budget:500})
+  await cmd('Emulation.setDeviceMetricsOverride',{width:476,height:686,deviceScaleFactor:1,mobile:true})
+  await cmd('Page.navigate',{url:base+'/teams/'+code+'/auction'})
+  await until(()=>run('!!document.querySelector(".spin-hint")'))
+  await sleep(750)
+  const rect=await run('document.querySelector(".batter-spin").getBoundingClientRect().toJSON()')
+  await run(`window.views=new Set();new MutationObserver(()=>{
+    const img=document.querySelector('.spin-views')
+    if(getComputedStyle(img).visibility==='visible')views.add(getComputedStyle(img).transform)
+  }).observe(document.querySelector('.spin-views'),{attributes:true})
+  document.querySelector('.spin-hint').click()`)
+  await until(()=>run('views.size===8 && document.querySelector(".batter-spin").ariaValueNow==="0"'))
+  console.log('PASS full rotation button')
+  for(const touch of [false,true]){
+    await cmd('Emulation.setTouchEmulationEnabled',{enabled:touch})
+    const angles=[]
+    for(let i=0;i<=10;i++){
+      const x=rect.left+rect.width*(.97-Math.min(i,9)/9),y=rect.top+rect.height/2
+      if(touch)await cmd('Input.dispatchTouchEvent',{type:i===0?'touchStart':i===10?'touchEnd':'touchMove',touchPoints:i===10?[]:[{x,y}]})
+      else await cmd('Input.dispatchMouseEvent',{type:i===0?'mousePressed':i===10?'mouseReleased':'mouseMoved',x,y,button:'left',buttons:i===10?0:1,clickCount:1})
+      await sleep(70)
+      angles.push(await run('document.querySelector(".batter-spin").ariaValueNow'))
+    }
+    console.log(touch?'touch':'mouse',angles)
+    assert.equal(new Set(angles).size,9)
+    assert.equal(angles.at(-1),'0')
+  }
+ }else if(process.argv.includes('--live-match')){
   const user=await browser(1)
   const path=base+'/api/fantasy/admin/live-auctions'
   const post=()=>fetch(path,{method:'POST',headers:{Cookie:'cricverse_session='+'1'.repeat(64),'Content-Type':'application/json'},body:'{}'})

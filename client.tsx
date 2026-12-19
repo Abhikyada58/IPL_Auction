@@ -3,7 +3,6 @@ import { ThemeToggle } from './components/ui/theme-toggle'
 import { OriginButton } from './components/ui/origin-button'
 import { BrowserRouter, Link, Navigate, Route, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { PageTransition } from './page-transition'
-import { AuctionGallery } from './auction-gallery'
 import { LoadingIndicator, Modal, Toast, ConfirmAction } from './confirm-action'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -23,6 +22,8 @@ import { Landing } from './landing'
 import './royal.css'
 import './teams.css'
 import './theme.css'
+import './auction-lobby.css'
+import { LobbyBatter } from './lobby-batter'
 import { inviteUrl } from './room-invite'
 
 const roomCodePattern = /^[A-Z0-9]{6}$/
@@ -678,7 +679,7 @@ function App() {
   const auctionPage=pathname.endsWith('/auction')
   if(current && auctionPage && room.phase==='complete' && member)
     return <Navigate to={'/teams/'+routeCode+'/scoreboard'} replace/>
-  return <main>
+  return <main className={current && auctionPage && inLobby(room) ? 'lobby-page' : undefined}>
     {!auctionPage && <header className="masthead cv-header">
       <Link className="wordmark" to="/"><img className="cv-anniversary" src="/ipl-20.svg" alt="20 with a cricket batter"/></Link>
       <nav><OriginButton as="link" to="/">Home</OriginButton>
@@ -708,6 +709,7 @@ function App() {
       {member ? <RoomStandings teams={room.teams} key={room.code} code={room.code} complete={room.phase==='complete'} revision={fantasyRevision+squadRevision} myTeam={member.team}/> : <p>Scoreboards are for room members.</p>}
     </section>
     : <>
+      <div className={inLobby(room) ? 'auction-lobby' : undefined}>
       <header className="masthead roomline auction-room-header">
         <div><h1>{room.name}</h1><p>{ready ? 'Connected' : 'Reconnecting…'} · Room {room.code}</p></div>
         <div className="controls">
@@ -721,10 +723,16 @@ function App() {
           message={isLiveAuction(room) ? 'Leave the live auction? Your saved results will be available after it finishes.' : undefined}/>
         </div>
       </header>
-      {inLobby(room) && <AuctionGallery />}
+      {inLobby(room) && <div className="lobby-hero">
+        <div>
+          <span>IPL · Auction lobby</span>
+          <h2>Build your<br/><em>dream team</em></h2>
+          <p>Invite your friends and ready up. The host can start once everyone is ready.</p>
+        </div>
+        <LobbyBatter/>
+      </div>}
       {room.liveMatch && <p className="eyebrow">Player pool · {room.liveMatch.home} and {room.liveMatch.away} only</p>}
-      <Rules rules={rules}/>
-      {inLobby(room) ? <section className="panel lobby">
+      {inLobby(room) && <section className="panel lobby">
         <p className="eyebrow">{lobbyReady(room) ? 'Ready' : 'Waiting for teams'} · Auctioneer {room.members[room.host]?.name}</p>
         <ul className="roster">{Object.entries(room.members).map(([id, m]) => <li key={id}>
           <span className="manager-avatar" aria-hidden="true">{(m.teamName || m.team || m.name).charAt(0).toUpperCase()}</span>
@@ -738,7 +746,10 @@ function App() {
           {room.host === uid && <OriginButton className="primary" disabled={pending || !ready ||
             !lobbyReady(room)} onClick={() => action('start')}>Start Auction</OriginButton>}
         </div>
-      </section> : room.phase !== 'complete' && <div className="grid auction">
+      </section>}
+      </div>
+      {!inLobby(room) && <Rules rules={rules}/>}
+      {!inLobby(room) && room.phase !== 'complete' && <div className="grid auction">
         <section className="stage">
             <div className="auction-header"><p className="eyebrow">
               {room.roundTwoStart == null ? 'Round 1' : 'Round 2 · Unsold players'} · LOT {room.index + 1 - (room.roundTwoStart ?? 0)} / {room.pool.length - (room.roundTwoStart ?? 0)}
@@ -801,7 +812,7 @@ function App() {
           </details>)}
         </section>
       </div>}
-      {member && <RoomStandings teams={room.teams} key={room.code} code={room.code} complete={room.phase === 'complete'} revision={fantasyRevision + squadRevision + (inLobby(room) ? room.version : 0)} myTeam={member?.team}/>}
+      {!inLobby(room) && member && <RoomStandings teams={room.teams} key={room.code} code={room.code} complete={room.phase === 'complete'} revision={fantasyRevision + squadRevision} myTeam={member.team}/>}
     </>}
   </main>
 }

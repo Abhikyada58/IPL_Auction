@@ -113,6 +113,30 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
  const [menu,toggle]=useState(false)
  const dialog=useRef<HTMLDivElement>(null)
  const ice=useRef<HTMLCanvasElement>(null)
+ const openingRoom=useRef(false)
+ async function openRoomCard(card:HTMLButtonElement,mode:string){
+   if(openingRoom.current)return
+   if(!card.animate || matchMedia('(prefers-reduced-motion: reduce)').matches){
+     go(mode)
+     return
+   }
+   openingRoom.current=true
+   const timing={duration:280,easing:'ease-in-out'}
+   card.querySelector('b')?.animate([
+     {translate:'0 0'},{translate:'-3px 3px',offset:.3},
+     {translate:'6px -6px',scale:'1.18',offset:.72},{translate:'0 0'}
+   ],timing)
+   try{
+     await card.animate([
+       {scale:'1'},{scale:'.95',offset:.3},
+       {scale:'1.025',translate:'0 -4px',boxShadow:'0 10px 26px #ffc40066',offset:.72},
+       {scale:'1',translate:'0 0'}
+     ],timing).finished
+     if(card.isConnected && !document.querySelector('[aria-modal="true"],dialog[open]'))go(mode)
+   }finally{
+     openingRoom.current=false
+   }
+ }
  function closeAccount(){
    if(dialog.current) onStart('close')
  }
@@ -185,7 +209,7 @@ export function Landing({onStart,profile,children,invite,pending}:{onStart:(mode
  <div className="poster"><CricketScene/>
  <canvas ref={ball} width="96" height="96" aria-hidden="true"/></div>
  <aside className="rail">
- {['Create Room','Join Room'].map((title,i)=><button type="button" className="tile" key={title} onClick={()=>go(i?'join':'create-only')}>
+ {['Create Room','Join Room'].map((title,i)=><button type="button" className="tile" key={title} onClick={event=>openRoomCard(event.currentTarget,i?'join':'create-only')}>
  <img src={i?'/join-room.png':'/create-room.png'} alt=""/><span><strong>{title}</strong>{i?'Enter with a code':'Host a private auction'}</span><b>↗</b></button>)}
 
  <button type="button" className="live-auction" onClick={()=>go('live')}>
