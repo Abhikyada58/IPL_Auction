@@ -482,6 +482,13 @@ io.on('connection', socket => {
         : pool.rows
       requireRule(eligible.length, match ? 'No active players for this match.' : 'Import an auction player pool first.')
       requireRule(new Set(eligible.map(p=>p.id)).size === eligible.length, 'Player pool contains duplicates.')
+      // Shuffle once at start so every manager and reconnect sees the saved order.
+      for (let i = eligible.length - 1; i > 0; i--) {
+        const j = randomInt(i + 1)
+        const player = eligible[i]
+        eligible[i] = eligible[j]
+        eligible[j] = player
+      }
       room.pool = eligible
       room.phase = 'bidding'
       room.deadline = biddingDeadline(room, (await client.query('select clock_timestamp() as now')).rows[0].now.getTime())
