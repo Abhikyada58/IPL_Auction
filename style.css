@@ -144,6 +144,16 @@ button, input, select { border-radius: 7px; }
 .player-profile { padding-block: 14px; padding-right: 10px; }
 .player-profile h2 { margin: 0 0 4px; overflow-wrap: anywhere; }
 .player-profile p { margin: 0 0 6px; }
+.player-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.player-role {
+  background: #ffda24;
+  color: #191919;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: .82rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
 .player-base strong { color: var(--gold); margin-left: 4px; }
 .player-stat-empty { font-size: .76rem; }
 .player-stats, .admin-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(77px, 1fr)); margin: 12px 0 0; gap: 7px; }

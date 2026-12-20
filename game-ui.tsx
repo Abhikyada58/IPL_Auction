@@ -23,7 +23,10 @@ export function PlayerCard({ player, rules, revision }: { player: Player; rules:
     </div>
     <div className="player-profile">
       <h2>{player.name}</h2>
-      <p>{player.role}{player.nationality ? ' · ' + player.nationality : ''}</p>
+      <p className="player-meta">
+        <span className="player-role">{/^wicket[ -]?keeper$/i.test(player.role) ? 'Keeper' : player.role}</span>
+        {player.nationality}
+      </p>
       {player.franchise && <p>IPL 2027 squad - {player.franchise}</p>}
       <p className="player-base">Base price <strong>₹{player.base.toLocaleString('en-IN')} L</strong></p>
       {stats && (Object.keys(stats).length ? <dl className="player-stats">
