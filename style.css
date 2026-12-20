@@ -301,3 +301,8 @@ form,.panel,.stage,.admin-metrics div,.room-banner,.cinema :is(.modes article,.f
 @keyframes loading {to{background-position:100%}}
 
 .team-badge {overflow-wrap:anywhere;max-width:100%;white-space:normal}
+.squad-roles h3 { display:flex; align-items:center; gap:8px; margin:12px 0 4px; font-size:.9rem; }
+.squad-roles h3 span { padding:1px 7px; border-radius:12px; color:#191919; background:#ffda24; font-size:.8rem; }
+.squad-roles ul { margin:0; padding:0; }
+.squad-roles li { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:1px solid var(--line); font-size:.9rem; overflow-wrap:anywhere; }
+.squad-roles li strong { white-space:nowrap; font-variant-numeric:tabular-nums; }

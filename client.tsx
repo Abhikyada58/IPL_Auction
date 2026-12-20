@@ -49,6 +49,30 @@ async function authRequest(mode: string, body?: object): Promise<{ user: User | 
   return result
 }
 
+function SquadRoles({players}: {players: import('./auction').Purchase[]}) {
+  const groups = {
+    Batters: [], Bowlers: [], 'All-rounders': [], Keepers: [], Other: []
+  } as Record<string, typeof players>
+  for (const player of players) {
+    const role = player.role.toLowerCase().replace(/[\s-]/g, '')
+    const group = role === 'batter' || role === 'batsman' ? 'Batters'
+      : role === 'bowler' ? 'Bowlers'
+      : role === 'allrounder' ? 'All-rounders'
+      : role.includes('keeper') || role === 'wk' ? 'Keepers' : 'Other'
+    groups[group]!.push(player)
+  }
+  return <div className="squad-roles">
+    {Object.entries(groups).map(([label, picks]) =>
+      (label !== 'Other' || picks.length > 0) && <div key={label}>
+        <h3>{label} <span>{picks.length}</span></h3>
+        {picks.length > 0 && <ul>{picks.map(p => <li key={p.id}>
+          <span>{p.name}{label === 'Other' && ' · ' + p.role}</span>
+          <strong>{money(p.price)}</strong>
+        </li>)}</ul>}
+      </div>)}
+  </div>
+}
+
 function LotResults({room}: {room:Room}) {
   const count = room.index + Number(room.phase === 'sold' || room.phase === 'unsold')
   const sales = new Map<string,string>()
@@ -824,7 +848,7 @@ function App() {
           {myTeam && <div className="purse"><span>Your remaining purse</span><strong>{money(myTeam.purse)}</strong><progress aria-label="Remaining purse" value={myTeam.purse} max={room.budget}/></div>}
           {Object.entries(room.teams).map(([team, squad]) => <details key={team} open={team === member?.team || undefined}>
             <summary>{room.members[squad.captain]?.teamName || team} · {money(squad.purse)} left · {squad.squad.length}{room.squadLimit && <>/{room.squadLimit}</>} players</summary>
-            <ul>{squad.squad.map(p => <li key={p.id}>{p.name} · {p.role} · {money(p.price)}</li>)}</ul>
+            <SquadRoles players={squad.squad}/>
           </details>)}
         </section>
       </div>}
