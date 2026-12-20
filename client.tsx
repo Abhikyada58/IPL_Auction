@@ -8,7 +8,7 @@ import { LoadingIndicator, Modal, Toast, ConfirmAction } from './confirm-action'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { io, type Socket } from 'socket.io-client'
-import { bidIncrements, bidTimer, squadFull, squadSize, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type BidIncrement, type Room } from './auction'
+import { formatIncrement, bidIncrements, bidTimer, squadFull, squadSize, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type BidIncrement, type Room } from './auction'
 import { FranchisePicker } from './franchise-picker'
 import { AdminPanel, fantasyRequest, RoomStandings, Rules } from './fantasy-ui'
 import type { ScoringRule } from './fantasy'
@@ -449,7 +449,7 @@ function App() {
             const snapshot = await send<RoomSnapshot>('create', {
               liveMatchId: livePage ? fixture?.id : undefined,
               manager: name, teamName: String(data.get('teamName') ?? '').trim() || undefined, name: data.get('roomName'), limit: Number(data.get('limit')),
-              squadLimit: Number(data.get('squadLimit')), budget: Number(data.get('budget')),
+              squadLimit: Number(data.get('squadLimit')), budgetCrore: Number(data.get('budgetCrore')),
               bidSeconds: Number(data.get('bidSeconds'))
             })
             enterRoom(snapshot)
@@ -461,7 +461,7 @@ function App() {
           <label>Room name<input defaultValue={livePage && fixture ? fixture.home+" vs "+fixture.away : undefined} name="roomName" minLength={2} maxLength={32} required/></label>
           <label>Teams<input name="limit" type="number" min={2} max={10} defaultValue={2} required/></label>
           <label>Players per team<input name="squadLimit" type="number" min={squadSize.min} max={squadSize.max} defaultValue={squadSize.default} required/></label>
-          <label>Starting purse in lakh<input name="budget" type="number" min={100} max={100000} defaultValue={12000} required/></label>
+          <label>Starting purse (₹ crore)<input name="budgetCrore" type="number" inputMode="decimal" min={1} max={1000} step="0.01" defaultValue={120} required/></label>
           <label>Bidding time per player (seconds)<input name="bidSeconds" type="number"
             min={bidTimer.min} max={bidTimer.max} defaultValue={bidTimer.default} required/></label>
           <OriginButton className="primary" disabled={pending || !ready || name.trim().length < 2}>Create room</OriginButton>
@@ -792,7 +792,7 @@ function App() {
                   return <OriginButton key={increase} type="button" className="primary"
                     disabled={pending || Boolean(bidBlock) || !myTeam || total > myTeam.purse}
                     onClick={() => placeBid(increase)}>
-                    <strong>+{money(increase)}</strong>
+                    <strong>+{formatIncrement(increase)}</strong>
                     <span aria-live="polite">{placing === increase ? 'Placing bid...' : 'Bid ' + money(total)}</span>
                   </OriginButton>
                 })}

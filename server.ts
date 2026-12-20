@@ -61,8 +61,15 @@ const actions = z.discriminatedUnion('type', [
 const creation = z.object({ teamName: nameSchema.optional(), name: nameSchema, manager: nameSchema, limit: int(2, 10),
   liveMatchId: z.uuid().optional(),
   squadLimit: int(squadSize.min, squadSize.max).default(squadSize.default),
-  budget: int(100, 100000),
+  budgetCrore: z.number().min(1).max(1000).multipleOf(0.01).optional(),
+  budget: int(100, 100000).optional(), // Older clients send integer lakhs.
   bidSeconds: int(bidTimer.min, bidTimer.max).default(bidTimer.default) })
+  .refine(data => (data.budgetCrore === undefined) !== (data.budget === undefined))
+  .transform(({budgetCrore, budget, ...room}) => ({
+    ...room,
+    // Keep persisted purses and bids in whole lakhs.
+    budget: budgetCrore === undefined ? budget! : Math.round(budgetCrore * 100)
+  }))
 
 async function transaction<T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await db.connect()
@@ -181,7 +188,7 @@ function settleUncontestedLot(room: Room, now: number) {
   const challenger = Object.entries(room.members).some(([id, member]) =>
     member.team && member.team !== room.bid?.team && !member.exited &&
     !room.skipped?.includes(id) && !squadFull(room, member.team) &&
-    (room.teams[member.team]?.purse ?? 0) >= nextBid(room, 1))
+    (room.teams[member.team]?.purse ?? 0) >= nextBid(room, bidIncrements[0]))
   if (challenger) return
   room.phase = 'closed'
   const error = decide(room, room.bid ? 'sold' : 'unsold', now)

@@ -120,14 +120,26 @@ if(process.argv.includes('--skip')){
    assert.ifError(result.error)
    return result.data
  }
+ const settings={name:'Purse test',manager:'Host',limit:2}
+ for(const budgetCrore of [1,120,120.25,4.01,1000]){
+   const {code}=await send(a,'create',{...settings,budgetCrore})
+   const room=rooms.get(code)
+   assert.equal(room.budget,Math.round(budgetCrore*100))
+   assert.equal(room.teams.CSK.purse,room.budget)
+   rooms.delete(code)
+ }
+ for(const invalid of [{},{budgetCrore:0.99},{budgetCrore:1001},{budgetCrore:3.001},{budgetCrore:120,budget:120}]){
+   assert.ok((await a.timeout(5000).emitWithAck('create',{...settings,...invalid})).error)
+ }
+ console.log('PASS crore purse conversion and validation')
  for(const scenario of ['last opponent','skip first','three teams','all skip','exit before bid','exit after bid']){
    const players=scenario==='three teams'?[a,b,c]:[a,b]
-   const {code}=await send(a,'create',{name:'Skip test',manager:'Host',limit:players.length,budget:500})
+   const {code}=await send(a,'create',{name:'Skip test',manager:'Host',limit:players.length,budgetCrore:5})
    const act=(s,type,extra={})=>send(s,'action',{code,type,...extra})
    for(const s of players.slice(1))await act(s,'join',{name:'Guest'})
    for(const s of players)await act(s,'ready',{ready:true})
    await act(a,'start')
-   const bid=()=>act(a,'bid',{increase:5,id:crypto.randomUUID(),version:rooms.get(code).version})
+   const bid=()=>act(a,'bid',{increase:100,id:crypto.randomUUID(),version:rooms.get(code).version})
    const skip=s=>act(s,'skip',{lot:0})
    if(scenario==='all skip'){
      await skip(a)
@@ -143,7 +155,7 @@ if(process.argv.includes('--skip')){
      assert.equal(result.phase,'sold')
      assert.equal(result.results.length,1)
      assert.equal(result.teams.CSK.squad.length,1)
-     assert.equal(result.teams.CSK.purse,295)
+     assert.equal(result.teams.CSK.purse,200)
    }else{
      if(scenario==='skip first')await skip(b)
      await bid()
@@ -156,7 +168,7 @@ if(process.argv.includes('--skip')){
      assert.equal(result.phase,'sold')
      assert.equal(result.results.length,1)
      assert.equal(result.teams.CSK.squad.length,1)
-     assert.equal(result.teams.CSK.purse,295)
+     assert.equal(result.teams.CSK.purse,200)
    }
    console.log('PASS',scenario)
    rooms.delete(code)
@@ -206,7 +218,7 @@ if(process.argv.includes('--late-bid')){
  assert.equal(reply.data.snapshot.version,1)
  // Inject an expired deadline between worker ticks to exercise rejection before settlement.
  room.deadline=Date.now()-1
- const result=await socket.timeout(3000).emitWithAck('action',{type:'bid',increase:1,id:crypto.randomUUID(),code,version:1})
+ const result=await socket.timeout(3000).emitWithAck('action',{type:'bid',increase:20,id:crypto.randomUUID(),code,version:1})
  assert.equal(result.error,'Bidding has closed.')
  assert.equal(bids.size,0)
  console.log('PASS direct post-deadline bid rejected with no reservation')
@@ -415,7 +427,7 @@ try {
   for(const socket of [client,peer]) await act(socket,{type:'ready',ready:true})
   const started=await act(client,{type:'start'})
   assert.deepEqual(started.pool.map(p=>p.franchise),['CSK','MI'])
-  const opening=await act(client,{type:'bid',id:crypto.randomUUID(),increase:5,version:started.version})
+  const opening=await act(client,{type:'bid',id:crypto.randomUUID(),increase:100,version:started.version})
   const skip={type:'skip',lot:0}
   const sold=await act(peer,skip)
   assert.equal(sold.phase,'sold')
@@ -435,7 +447,7 @@ try {
   assert.deepEqual(regular.pool.map(p=>p.franchise),['CSK','KKR','MI'])
   const skipped=await act(peer,{code,...skip})
   assert.equal(skipped.phase,'bidding')
-  const onlyBid=await act(client,{code,type:'bid',id:crypto.randomUUID(),increase:1,version:skipped.version})
+  const onlyBid=await act(client,{code,type:'bid',id:crypto.randomUUID(),increase:20,version:skipped.version})
   assert.equal(onlyBid.phase,'sold')
   console.log('PASS opponent skips before or after the bid, single sale and purse deduction')
   peer.disconnect()
@@ -524,7 +536,7 @@ try {
 
  const [a,b,c,d]=[await browser(1),await browser(2),await browser(3),await browser(4)]
  const abc=[a,b,c]
- const create={name:'Test match',manager:'Manager',budget:330,limit:3,bidSeconds:8,squadLimit:2}
+ const create={name:'Test match',manager:'Manager',budget:1100,limit:3,bidSeconds:8,squadLimit:2}
  const {data:{code}}=await a.send('create',create)
  const other=(await d.send('create',create)).data.code
  assert.notEqual(other,code)
@@ -543,7 +555,7 @@ try {
  await peer.run('document.querySelector(".cv-modal button").click()')
  await until(()=>peer.run('!!document.querySelector(".cinema .bar")'))
  await until(()=>peer.run('!!document.querySelector(".cinema .bar")'))
- await peer.run('document.querySelector(".cinema .bar > button").click()')
+ await peer.run('document.querySelector(".cinema .bar > button:not(.profile-kit)").click()')
  await until(()=>peer.run('!!document.querySelector(".cv-card")'))
  console.log('PASS authenticated homepage refresh, animation, create tile and My Teams link')
  await d.cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true})
@@ -619,29 +631,29 @@ try {
  const room=()=>rooms.get(code)
  const control=type=>({type,code,lot:room().index,version:room().version})
  const bid=increase=>({...control('bid'),increase,id:crypto.randomUUID()})
- const first=bid(1)
+ const first=bid(20)
  assert.match((await b.act(control('pause'))).error,/auctioneer/)
  assert.ok((await a.act(control('sold'))).error)
  busyBid=true
  const retry=await Promise.all([a.act(first),a.act(first),a.act(first)])
  assert.equal(retry.filter(r=>r.data).length,1)
- assert.equal(room().bid.amount,201)
+ assert.equal(room().bid.amount,220)
  assert.equal(room().bidHistory.length,1)
  assert.equal(bids.size,1)
- assert((await b.act(bid(5))).data)
- assert.equal(room().bid.amount,206)
+ assert((await b.act(bid(100))).data)
+ assert.equal(room().bid.amount,320)
  await identical()
- const race=await Promise.all([a.act(bid(10)),c.act(bid(10))])
+ const race=await Promise.all([a.act(bid(500)),c.act(bid(500))])
  assert.equal(race.filter(r=>r.data).length,1)
- assert.equal(room().bid.amount,216)
+ assert.equal(room().bid.amount,820)
  assert.match((await b.act(bid(0))).error,/too low/)
- for(let i=0;i<11;i++)assert((await (i%2?a:b).act(bid(10))).data)
+ for(let i=0;i<11;i++)assert((await (i%2?a:b).act(bid(20))).data)
  const before=structuredClone(room())
- assert.match((await c.act(bid(5))).error,/purse/)
+ assert.match((await c.act(bid(100))).error,/purse/)
  assert.deepEqual(room(),before)
  await identical()
  assert.deepEqual(await isolated.run('events'),[])
- console.log('PASS +1, +5, +10, retry, race, purse, identical snapshots')
+ console.log('PASS +20 L, +1 Cr, +5 Cr, retry, race, purse, identical snapshots')
  const load=async p=>{
   await p.cmd('Page.addScriptToEvaluateOnNewDocument',{source:"window.connections=[];window.WebSocket=class extends WebSocket{constructor(...args){super(...args);connections.push(this)}}"})
   await p.cmd('Page.navigate',{url:base+'/teams/'+code+'/auction'})
@@ -676,7 +688,7 @@ try {
  await b.run('connections.forEach(s=>s.close())')
  await until(()=>b.run("document.body.innerText.includes('Reconnecting')"))
  await a.run('document.querySelector(".bid-options button").click()')
- await until(()=>room().bid.amount===327)
+ await until(()=>room().bid.amount===1060)
  await offline(false)
  await until(()=>b.run('document.querySelectorAll(".bid-history li").length==='+bids.size+' && !!document.querySelector(".bid-options button:enabled")'))
  assert.equal(await b.run('connections.filter(s=>s.readyState===1).length'),1)
@@ -689,16 +701,16 @@ try {
  assert.equal(bids.size,count)
  console.log('PASS late bid rejected and winning bid settled')
  const price=room().bid.amount
- assert.equal(price,327)
+ assert.equal(price,1060)
  for(const p of abc)await until(()=>p.run('!!document.querySelector(".result.sold")'))
  assert(await a.run('document.querySelector(".lot-results summary").textContent==="Lot results (1)"'))
- assert.equal(rooms.get(code).teams.CSK.purse,330-price)
+ assert.equal(rooms.get(code).teams.CSK.purse,1100-price)
  assert.equal(rooms.get(code).teams.CSK.squad.length,1)
  console.log('PASS sale and single purse deduction')
  for(const p of abc)assert(await p.run('getComputedStyle(document.querySelector(".result.sold")).animationName.includes("sold-reveal")'))
  assert(await a.run(`getComputedStyle(document.querySelector('.lot-hammer rect:last-child')).fill==='rgb(255, 255, 255)'`))
  console.log('PASS SOLD animation CSS on three browsers')
- for(const p of abc)assert(await p.run(`document.querySelector('.lot-reveal[data-outcome=sold] .lot-caption b')?.textContent==='₹3.27 Cr' &&
+ for(const p of abc)assert(await p.run(`document.querySelector('.lot-reveal[data-outcome=sold] .lot-caption b')?.textContent==='₹${(price/100).toFixed(2)} Cr' &&
    getComputedStyle(document.querySelector('.lot-hammer')).animationName==='lot-strike'`))
  const soldAt=Date.now()
  await offline(true)
@@ -711,7 +723,7 @@ try {
  console.log('PASS reload and reconnect during sold',Date.now()-soldAt)
  async function fresh(index){
    await until(()=>rooms.get(code).index===index)
-   for(const p of abc)await until(()=>p.run('Number(document.querySelector(".countdown span")?.textContent)===8'),1500)
+   await Promise.all(abc.map(p=>until(()=>p.run('Number(document.querySelector(".countdown span")?.textContent)===8'),1500)))
    console.log('PASS three fresh countdowns for lot',index+1)
  }
  await fresh(1)
@@ -736,10 +748,10 @@ try {
  await fresh(3)
  assert.equal(room().roundTwoStart,3)
  assert.deepEqual(room().pool.slice(3).map(p=>p.id),['2','3'])
- assert.equal(room().teams.CSK.purse,330-price)
+ assert.equal(room().teams.CSK.purse,1100-price)
  assert(await b.run('document.querySelector(".auction-header").textContent.includes("Round 2")'))
  await b.run('document.querySelector(".bid-options button").click()')
- await until(()=>room().bid?.amount===201)
+ await until(()=>room().bid?.amount===220)
  await until(()=>room().phase==='sold',11000)
  assert.equal(room().teams.MI.squad[0].id,'2')
  await fresh(4)
@@ -777,7 +789,7 @@ try {
  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,i?'qa-password':'qa@example.com')
  field.dispatchEvent(new Event('input',{bubbles:true}))
  }); document.querySelector('#account').requestSubmit()`)
- await until(()=>a.run('location.pathname==="/" && document.querySelector(".cinema .bar > button")?.textContent==="My Teams"'))
+ await until(()=>a.run('location.pathname==="/" && document.querySelector(".cinema .bar > button:not(.profile-kit)")?.textContent==="My Teams"'))
  console.log('PASS scoreboard reload, logout, protected route and login redirect')
  await a.cmd('Page.navigate',{url:base+'/admin'})
  await sleep(450)
@@ -795,7 +807,7 @@ try {
  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,i?'qa-password':'qa@example.com')
  field.dispatchEvent(new Event('input',{bubbles:true}))
  }); document.querySelector('#account').requestSubmit()`)
- await until(()=>a.run('location.pathname==="/" && document.querySelector(".cinema .bar > button")?.textContent==="My Teams"'))
+ await until(()=>a.run('location.pathname==="/" && document.querySelector(".cinema .bar > button:not(.profile-kit)")?.textContent==="My Teams"'))
  console.log('PASS admin access check, admin refresh and signup redirect')
  }
  }

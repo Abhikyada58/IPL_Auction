@@ -121,9 +121,9 @@ if (process.send) {
     const paused=await act(d,second.code,'pause',{version:second.version,lot:0})
     const first=await start(a,[b,c])
     const {code}=first
-    const bid={increase:1,version:first.version,id:randomUUID()}
+    const bid={increase:20,version:first.version,id:randomUUID()}
     const opening=await act(a,code,'bid',bid)
-    assert.equal(opening.bid.amount,first.pool[0].base+1)
+    assert.equal(opening.bid.amount,first.pool[0].base+20)
     await waitFor(c,r=>r.version===opening.version)
     assert.equal(c.latest.code,code)
     console.log('PASS independent live rooms and cross-instance broadcast')
@@ -136,8 +136,8 @@ if (process.send) {
     assert.equal(restored.snapshot.version,opening.version)
     assert.match((await send(a,'action',{code,type:'bid',...bid})).error,/already submitted/)
     console.log('PASS restart, persisted deadline and duplicate rejection')
-    const raised=await act(b,code,'bid',{increase:5,version:opening.version,id:randomUUID()})
-    assert.equal(raised.bid.amount,opening.bid.amount+5)
+    const raised=await act(b,code,'bid',{increase:100,version:opening.version,id:randomUUID()})
+    assert.equal(raised.bid.amount,opening.bid.amount+100)
     await act(d,second.code,'resume',{version:paused.version,lot:0})
     const sold=await waitFor(a,r=>r.phase==='sold' && r.index===0)
     assert.equal(sold.teams.MI.purse,500-raised.bid.amount)

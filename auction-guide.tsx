@@ -2,7 +2,7 @@ import { scoringNote } from './scoring'
 import { OriginButton } from './components/ui/origin-button'
 import { PointsWallet, type GuideChoice } from './points-wallet'
 import { useEffect, useState } from 'react'
-import { bidIncrements } from './auction'
+import { bidIncrements, formatIncrement } from './auction'
 import type { ScoringRule } from './fantasy'
 import { fantasyRequest } from './fantasy-ui'
 
@@ -34,7 +34,7 @@ export function AuctionGuide(){
         <h3>Auction rules</h3>
         <ol>
           <li><strong>Choose your franchise</strong>Every manager must pick a team and mark themselves ready before the host can start.</li>
-          <li><strong>Bid within your purse</strong>Raise the base price or current bid by {bidIncrements.map(n=>'₹'+n+' L').join(', ')}. Your team cannot outbid itself.</li>
+          <li><strong>Bid within your purse</strong>Raise the base price or current bid by {bidIncrements.map(formatIncrement).join(', ')}. Your team cannot outbid itself.</li>
           <li><strong>Skip a player</strong>The highest bidder cannot skip. When the last eligible opponent skips, the highest bidder wins immediately. If everyone skips without a bid, the player goes unsold.</li>
           <li><strong>Win the bid</strong>Each bid resets the clock. At zero, the highest bidder wins automatically. Without a bid, the player goes unsold. Only a sale reduces the purse.</li>
           <li><strong>Second round</strong>Unsold players return once at their original base price if squad slots remain. Teams keep their players and remaining purse.</li>

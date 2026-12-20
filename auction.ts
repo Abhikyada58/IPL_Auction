@@ -59,8 +59,12 @@ export function isLiveAuction(room: Room) {
   return !inLobby(room) && room.phase !== 'complete'
 }
 
-export const bidIncrements = [1, 5, 10] as const
+export const bidIncrements = [20, 100, 500] as const
 export type BidIncrement = typeof bidIncrements[number]
+
+export function formatIncrement(lakhs: BidIncrement) {
+  return lakhs < 100 ? '₹' + lakhs + ' L' : '₹' + lakhs / 100 + ' Cr'
+}
 
 export function nextBid(room: Room, increase: BidIncrement) {
   return (room.bid?.amount ?? room.pool[room.index]?.base ?? 0) + increase
