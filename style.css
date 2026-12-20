@@ -232,6 +232,8 @@ details[open] .leaderboard-row::before { transform: rotate(90deg); }
 .scoreboard-winner > strong { margin-left: auto; font-size: 1.35rem; }
 .scoreboard-winner .controls { margin-top: 6px; }
 .scoreboard-table { overflow-x: auto; }
+.scoreboard-table .role-score { white-space: nowrap; font-size: .9rem; }
+.scoreboard-table .role-score small { display: block; color: var(--muted); }
 .scoreboard-table table, .scoreboard-squad table { width: 100%; border-collapse: collapse; text-align: left; }
 .scoreboard-table caption { text-align: left; font-weight: 800; margin-bottom: 10px; }
 .scoreboard-table th, .scoreboard-table td, .scoreboard-squad th, .scoreboard-squad td {

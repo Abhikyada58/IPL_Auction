@@ -11,6 +11,7 @@ import { io, type Socket } from 'socket.io-client'
 import { formatIncrement, bidIncrements, bidTimer, squadFull, squadSize, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type BidIncrement, type Room } from './auction'
 import { FranchisePicker } from './franchise-picker'
 import { AdminPanel, fantasyRequest, RoomStandings, Rules } from './fantasy-ui'
+import { groupByRole } from './squad-roles'
 import type { ScoringRule } from './fantasy'
 import { PlayerCard } from './game-ui'
 import { LotReveal } from './lot-reveal'
@@ -50,17 +51,7 @@ async function authRequest(mode: string, body?: object): Promise<{ user: User | 
 }
 
 function SquadRoles({players}: {players: import('./auction').Purchase[]}) {
-  const groups = {
-    Batters: [], Bowlers: [], 'All-rounders': [], Keepers: [], Other: []
-  } as Record<string, typeof players>
-  for (const player of players) {
-    const role = player.role.toLowerCase().replace(/[\s-]/g, '')
-    const group = role === 'batter' || role === 'batsman' ? 'Batters'
-      : role === 'bowler' ? 'Bowlers'
-      : role === 'allrounder' ? 'All-rounders'
-      : role.includes('keeper') || role === 'wk' ? 'Keepers' : 'Other'
-    groups[group]!.push(player)
-  }
+  const groups = groupByRole(players)
   return <div className="squad-roles">
     {Object.entries(groups).map(([label, picks]) =>
       (label !== 'Other' || picks.length > 0) && <div key={label}>

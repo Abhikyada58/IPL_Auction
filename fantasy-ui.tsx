@@ -1,5 +1,6 @@
 import { scoringNote, isDerived, retiredKeys } from './scoring'
 import {TeamRoster} from './team-roster'
+import { groupByRole } from './squad-roles'
 import { LiveMatches } from './live-matches'
 import { OriginButton } from './components/ui/origin-button'
 import type { Room } from './auction'
@@ -45,14 +46,18 @@ export function RoomStandings({ teams, code, revision, myTeam, compact = false, 
     const timer=setInterval(()=>{if(!document.hidden)void refresh()},60000)
     return () => { current = false; clearInterval(timer) }
   }, [code, revision, complete])
-  const rows = result ?? []
+  const rows = (result ?? []).map(row => {
+    const squad = teams?.[row.team]?.squad
+    const groups = groupByRole(row.players.map(player => ({
+      ...squad?.find(p => p.id === player.id), ...player
+    })))
+    return {...row, groups, players: Object.values(groups).flat()}
+  })
   const [selected, select] = useState<Standing['team']>()
   const active = rows.find(row => row.team === selected)
   const board = active && <TeamRoster team={active.jersey ?? active.team}
     title={active.teamName || active.team} summary={'Rank #'+active.rank+' · '+points.format(active.total)+' pts'}
-    players={active.players.map(player=>({
-      ...teams?.[active.team]?.squad.find(p=>p.id===player.id), ...player
-    }))}
+    players={active.players}
     close={()=>select(undefined)}/>
   if (compact) {
     if (error) return <p role="alert">{error}</p>
@@ -114,8 +119,10 @@ function ScoreCounter({total}:{total:number}) {
   return <strong>{points.format(value)} pts</strong>
 }
 
-function FinalScores({ rows, myTeam, select }: { rows: Standing[]; myTeam?: string; select: (team: Standing['team']) => void }) {
+type RankedTeam = Standing & { groups: Record<string, Standing['players']> }
+function FinalScores({ rows, myTeam, select }: { rows: RankedTeam[]; myTeam?: string; select: (team: Standing['team']) => void }) {
   if (!rows.length) return <p>No teams competed in this room.</p>
+  const roles = Object.keys(rows[0].groups).filter(role => role !== 'Other' || rows.some(row => row.groups.Other.length))
   const hasResults = rows.some(row => row.hasPublishedScores)
   const leaders = rows.filter(row => row.rank === 1)
   const mine = rows.find(row => row.team === myTeam)
@@ -135,11 +142,21 @@ function FinalScores({ rows, myTeam, select }: { rows: Standing[]; myTeam?: stri
     <div className="panel scoreboard-table">
       <table>
         <caption>Team rankings by total fantasy points</caption>
-        <thead><tr><th scope="col">Rank</th><th scope="col">Team</th><th scope="col">Total</th>{mine && <th scope="col">vs. your team</th>}</tr></thead>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Team</th>
+          {roles.map(role => <th scope="col" key={role}>{role}</th>)}
+          <th scope="col">Total</th>{mine && <th scope="col">vs. your team</th>}</tr></thead>
         <tbody>{rows.map(row => {
           const difference = (Math.round(row.total * 100) - Math.round((mine?.total ?? 0) * 100)) / 100
           return <tr key={row.team} onClick={()=>select(row.team)} data-winner={hasResults && row.rank === 1} data-own={row.team === myTeam}>
             <td>#{row.rank}</td><th scope="row"><button type="button" className="field-open" aria-haspopup="dialog" aria-label={'View points board for '+(row.teamName || row.team)}><TeamBadge team={row.team} name={row.teamName}/></button>{row.team === myTeam && <small> Your team</small>}</th>
+            {roles.map(role => {
+              const picks = row.groups[role]
+              const cents = picks.reduce((sum, p) => sum + Math.round(p.points * 100), 0)
+              return <td key={role} className="role-score">
+                <strong>{picks.length}</strong> {picks.length === 1 ? 'player' : 'players'}
+                <small>{points.format(cents / 100)} pts</small>
+              </td>
+            })}
             <td><strong>{points.format(row.total)}</strong> pts</td>
             {mine && <td data-direction={Math.sign(difference)}>{row.team === myTeam ? '—' : signedPoints(difference) + ' pts'}</td>}
           </tr>
