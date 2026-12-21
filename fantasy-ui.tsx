@@ -1,3 +1,4 @@
+import { projections } from './squad-rating'
 import { scoringNote, isDerived, retiredKeys } from './scoring'
 import {TeamRoster} from './team-roster'
 import { groupByRole } from './squad-roles'
@@ -55,18 +56,27 @@ export function RoomStandings({ teams, code, revision, myTeam, compact = false, 
   })
   const [selected, select] = useState<Standing['team']>()
   const active = rows.find(row => row.team === selected)
+  const estimates = compact && complete ? projections(rows, teams) : []
+  const estimate = estimates.find(row => row.team === selected)
   const board = active && <TeamRoster team={active.jersey ?? active.team}
-    title={active.teamName || active.team} summary={'Rank #'+active.rank+' · '+points.format(active.total)+' pts'}
+    title={active.teamName || active.team} summary={estimate ? 'Projected #'+estimate.rank+' · '+estimate.score+'/100' : 'Rank #'+active.rank+' · '+points.format(active.total)+' pts'}
     players={active.players}
     close={()=>select(undefined)}/>
   if (compact) {
     if (error) return <p role="alert">{error}</p>
     if (!result) return <p role="status">Loading team points…</p>
     if (!rows.length) return <p>No teams participated.</p>
-    return <><ol className="room-ranks" aria-label="Team rankings">
-      {rows.map(row => <li key={row.team} data-own={row.team === myTeam}>
+    return <>
+      {estimates.length > 0 && <details>
+        <summary>Projected rankings · Squad balance &amp; form</summary>
+        <p>These estimates out of 100 give way to fantasy points when squad scores are published.</p>
+        <p>60% comes from runs, wickets and catches per game in the <a href="https://cricsheet.org/downloads/">2024–26 IPL records from Cricsheet</a> (<a href="https://opendatacommons.org/licenses/by/1-0/">ODC-By 1.0</a>). Players with limited records start near average. The other 40% rewards a mix of 1 keeper, 2 all-rounders, 4 batters and 4 bowlers per XI. Smaller squads lose credit for empty spots compared with the largest squad.</p>
+        {estimates.map(r => <div key={r.team}>{r.teamName || r.team} · {r.known}/{r.players.length} players with IPL records</div>)}
+      </details>}
+      <ol className="room-ranks" aria-label="Team rankings">
+      {(estimates.length ? estimates : rows).map(row => <li key={row.team} data-own={row.team === myTeam}>
         <button type="button" aria-haspopup="dialog" onClick={()=>select(row.team)}>
-          <b>#{row.rank}</b><span>{row.teamName || row.team}</span><b>{row.total} pts</b>
+          <b>#{row.rank}</b><span>{row.teamName || row.team}</span><b>{'score' in row ? row.score+'/100' : row.total+' pts'}</b>
         </button>
       </li>)}
     </ol>{board}</>
@@ -442,4 +452,3 @@ function PlayerScores({ matches, rules }: { matches: Match[]; rules: ScoringRule
     </div>}
   </section>
 }
-
