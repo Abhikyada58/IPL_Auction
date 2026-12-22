@@ -1,3 +1,4 @@
+import {InstallApp} from './install-app'
 import {TeamRoster} from './team-roster'
 import {createPortal} from 'react-dom'
 import { ThemeToggle } from './components/ui/theme-toggle'
@@ -155,6 +156,7 @@ export function Landing({onStart,avatar,profile,children,invite,pending}:{onStar
    <b aria-hidden="true">↗</b>
  </button>
  </aside></div></div>
+ <InstallApp/>
  <JerseyRail onTeam={(team,source)=>setRoster({team,source})}/>
  {roster && <TeamRoster {...roster} players={data && data.players.filter(p=>p.franchise===roster.team)} close={()=>setRoster(undefined)}/>}
  <section id="players"><small>IPL auction pool</small><h2>Top 30 players by points</h2>
