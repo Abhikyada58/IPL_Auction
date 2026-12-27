@@ -1,7 +1,7 @@
 import { franchises, type Franchise, type Room } from './auction'
 import { WorksWheel } from './components/ui/works-wheel'
 
-const identity: Record<Franchise, readonly [string, string]> = {
+export const identity: Record<Franchise, readonly [string, string]> = {
   CSK: ['Chennai Super Kings', '#f9d649'],
   MI: ['Mumbai Indians', '#63abff'],
   RCB: ['Royal Challengers Bengaluru', '#fa5361'],
