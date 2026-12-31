@@ -1,3 +1,4 @@
+import { ScoreImport } from './score-import-ui'
 import { projections } from './squad-rating'
 import { scoringNote, isDerived, retiredKeys } from './scoring'
 import {TeamRoster} from './team-roster'
@@ -178,6 +179,7 @@ function FinalScores({ rows, myTeam, select }: { rows: RankedTeam[]; myTeam?: st
 }
 
 type AdminData = {
+  feedReady: boolean
   players: AdminPlayer[]; rules: ScoringRule[]; matches: Match[]
   metrics: { accounts: number; rooms: number; live: number; completed: number }
 }
@@ -189,7 +191,7 @@ export function AdminPanel() {
   const [rules, setRules] = useState<ScoringRule[]>([])
   const [player, setPlayer] = useState<AdminPlayer | null>(null)
   const [match, setMatch] = useState<MatchDraft>(emptyMatch)
-  const [tab, setTab] = useState<'players' | 'matches' | 'rules' | 'scores' | 'live'>('players')
+  const [tab, setTab] = useState<'players' | 'matches' | 'rules' | 'scores' | 'live' | 'import'>('import')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -280,6 +282,7 @@ export function AdminPanel() {
     <h1>Admin Panel</h1>
     <nav aria-label="Admin sections">
       <OriginButton aria-pressed={tab === 'live'} onClick={() => setTab('live')}>Add Live Match</OriginButton>
+      <OriginButton aria-pressed={tab === 'import'} onClick={() => setTab('import')}>Import scores</OriginButton>
       <OriginButton aria-pressed={tab === 'players'} onClick={() => setTab('players')}>Auction players</OriginButton>
       <OriginButton aria-pressed={tab === 'matches'} onClick={() => setTab('matches')}>Match performance</OriginButton>
       <OriginButton aria-pressed={tab === 'scores'} onClick={() => setTab('scores')}>Player scores</OriginButton>
@@ -296,6 +299,13 @@ export function AdminPanel() {
         <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
     </dl>}
 
+    {data && tab === 'import' && <ScoreImport players={data.players} feedReady={data.feedReady}
+      request={fantasyRequest} onPublished={async ()=>{
+        setMatch(emptyMatch())
+        setNotice('Match published. Player points and team rankings updated.')
+        await load()
+        setTab('scores')
+      }}/>}
     {tab === 'live' && <LiveMatches admin/>}
     {data && tab === 'players' && <div className={player ? 'grid admin-grid' : 'admin-grid'}>
       <div className="panel admin-list">

@@ -321,3 +321,10 @@ form,.panel,.stage,.admin-metrics div,.room-banner,.cinema :is(.modes article,.f
 .unsold-list span { overflow-wrap:anywhere; }
 .unsold-list small { display:block; margin-top:4px; }
 .unsold-picker .controls { display:flex; gap:10px; flex-wrap:wrap; }
+
+.score-import .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); }
+.score-import .panel { min-width:0; overflow-wrap:anywhere; }
+.score-import .controls { display:flex; gap:10px; flex-wrap:wrap; margin:16px 0; }
+.score-import input { max-width:100%; min-width:0; }
+.score-import .player-score-table { max-height:55vh; overflow:auto; }
+.score-import .player-score-table td:last-child { white-space:normal; min-width:200px; }

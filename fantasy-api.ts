@@ -1,3 +1,4 @@
+import { feedReady, fetchMatch, ImportError, parseUpload } from './score-import.js'
 import { effectiveRules, scoredStat, scoringRules } from './scoring.js'
 import { randomUUID } from 'node:crypto'
 import { Router, json } from 'express'
@@ -23,6 +24,7 @@ const playerSchema = z.object({
 })
 const playerId = z.string().min(1).max(80)
 const matchSchema = z.object({
+  imported: z.boolean().optional(), providerId: z.uuid().optional(),
   id: z.uuid().optional(), revision: z.number().int().positive().optional(),
   title: z.string().trim().min(1).max(100), playedOn: z.iso.date(), published: z.boolean(),
   performances: z.array(z.object({
@@ -175,7 +177,7 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
         count(*) filter (where state->>'phase' = 'complete')::int as completed
         from public.auction_rooms`)
     ])
-    res.json({ players: players.rows, matches: matches.rows, rules: scoring, metrics: metrics.rows[0] })
+    res.json({ feedReady: feedReady(), players: players.rows, matches: matches.rows, rules: scoring, metrics: metrics.rows[0] })
   })
 
   api.get('/admin/player-scores', async (req, res) => {
@@ -230,12 +232,45 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
     res.json({})
   })
 
+  api.post('/admin/import-preview', async (req,res) => {
+    const {rows:players} = await db.query<{id:string;name:string}>('select id,name from public.auction_players where active')
+    const providerId = z.uuid().optional().parse(req.body?.providerId)
+    const source = providerId ? await fetchMatch(providerId,players) : parseUpload(req.body?.file,players,await rules())
+    const {title,playedOn,performances} = matchSchema.parse({...source,published:true})
+    const existing = await db.query(
+      `select id,revision from public.fantasy_matches
+       where id=$1 or (played_on=$2 and lower(trim(title))=lower($3))`, [providerId,playedOn,title])
+    if (existing.rows.length>1) throw new ImportError('Multiple matching games. Review Match performance first.')
+    const {rows} = await db.query(
+      `select p."playerId",coalesce(sum(${scoredStat}),0)::float as points
+       from jsonb_to_recordset($1) as p("playerId" text,stats jsonb) ${scoringRules}
+       group by p."playerId"`, [JSON.stringify(performances)])
+    res.json({match:{title,playedOn,performances,providerId,...existing.rows[0]},
+      points:Object.fromEntries(rows.map(row=>[row.playerId,row.points]))})
+  })
+
   api.put('/admin/matches', async (req, res) => {
     const match = matchSchema.parse(req.body)
-    const id = match.id ?? randomUUID()
+    const id = match.id ?? (match.imported ? match.providerId : undefined) ?? randomUUID()
     const client = await db.connect()
     try {
       await client.query('begin')
+      if (match.imported) {
+        if (!match.performances.length) throw new ImportError('No players to publish.')
+        // Serialize imports so simultaneous first uploads cannot score the same fixture twice.
+        await client.query("select pg_advisory_xact_lock(hashtextextended('fantasy-import',0))")
+        const duplicate = await client.query(
+          `select 1 from public.fantasy_matches where
+           (played_on=$1 and lower(trim(title))=lower($2) or id=$3) and id is distinct from $4::uuid`,
+          [match.playedOn, match.title, match.providerId, match.id])
+        if (duplicate.rowCount) throw new ImportError('This match already exists. Preview the file again.')
+        if (match.id) {
+          const missing = await client.query(
+            'select 1 from public.fantasy_performances where match_id=$1 and player_id <> all($2::text[]) limit 1',
+            [match.id,match.performances.map(p=>p.playerId)])
+          if (missing.rowCount) throw new ImportError('This update omits existing players. Upload the complete match or edit Match performance.')
+        }
+      }
       const result = match.id
         ? await client.query(`update public.fantasy_matches set title=$2,played_on=$3,published=$4,revision=revision+1
             where id=$1 and revision=$5`, [id, match.title, match.playedOn, match.published, match.revision])
@@ -260,6 +295,7 @@ export function fantasyApi(db: pg.Pool, lookup: Lookup, changed: () => void) {
   })
 
   api.use((error: unknown, _req: import('express').Request, res: import('express').Response, _next: import('express').NextFunction) => {
+    if (error instanceof ImportError) { res.status(400).json({error:error.message}); return }
     if (error instanceof z.ZodError) { res.status(400).json({ error: 'Check the submitted values and remove duplicate entries.' }); return }
     if (typeof error === 'object' && error && 'code' in error && error.code === '23503') {
       res.status(400).json({ error: 'A player in this match could not be found.' }); return

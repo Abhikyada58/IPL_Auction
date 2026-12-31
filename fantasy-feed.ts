@@ -84,3 +84,13 @@ export async function publishFeed(db:PoolClient,match:ReturnType<typeof scorecar
     on conflict(match_id,player_id) do update set stats=excluded.stats`,[id,JSON.stringify(performances)])
   return 'published'
 }
+
+export async function requestFeed(endpoint:string,id:string,key:string){
+  const url=new URL('https://api.cricapi.com/v1/'+endpoint)
+  url.search=new URLSearchParams({apikey:key,id,offset:'0'}).toString()
+  const res=await fetch(url,{signal:AbortSignal.timeout(12000),redirect:'error'})
+  if(!res.ok)throw Error('Feed HTTP '+res.status)
+  const payload=await res.json()
+  if(payload.status!=='success')throw Error('Feed unavailable. Check API access and quota.')
+  return payload.data
+}

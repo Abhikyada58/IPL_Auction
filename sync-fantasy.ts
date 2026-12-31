@@ -2,7 +2,7 @@ import 'dotenv/config'
 import pg from 'pg'
 import {z} from 'zod'
 import {setTimeout as sleep} from 'node:timers/promises'
-import {publishFeed,scorecard} from './fantasy-feed.js'
+import {publishFeed,scorecard,requestFeed} from './fantasy-feed.js'
 
 const config=z.object({
   DATABASE_URL:z.string().min(1),CRICKETDATA_API_KEY:z.string().min(1),
@@ -18,15 +18,7 @@ const write=process.argv.includes('--publish')
 const watch=process.argv.includes('--watch')
 const pool=new pg.Pool({connectionString:DATABASE_URL,max:1,connectionTimeoutMillis:8000})
 const schedule=z.object({matchList:z.array(z.object({id:z.uuid(),dateTimeGMT:z.string()})).min(1)})
-async function request(endpoint:string,id:string){
-  const url=new URL('https://api.cricapi.com/v1/'+endpoint)
-  url.search=new URLSearchParams({apikey:CRICKETDATA_API_KEY,id,offset:'0'}).toString()
-  const res=await fetch(url,{signal:AbortSignal.timeout(12000),redirect:'error'})
-  if(!res.ok)throw Error('Feed HTTP '+res.status)
-  const payload=await res.json()
-  if(payload.status!=='success')throw Error('Feed unavailable. Check API access and quota.')
-  return payload.data
-}
+const request = (endpoint:string,id:string) => requestFeed(endpoint,id,CRICKETDATA_API_KEY)
 let fixtures:z.infer<typeof schedule>['matchList']=[]
 let refreshAt=0
 async function sync(){

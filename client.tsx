@@ -434,6 +434,10 @@ function App() {
       setPassword('')
       if(registering && user) sessionStorage.setItem("chooseJersey",user.id)
       setSession(user)
+      if (user?.admin && !invite && !state?.choice) {
+        navigate('/admin', {replace:true})
+        return
+      }
       if (state?.choice === 'live') {
         navigate('/teams/live', {replace:true})
         return

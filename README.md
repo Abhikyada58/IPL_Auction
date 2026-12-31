@@ -28,6 +28,35 @@ During live bidding, Skip Player passes on that lot for the current manager. The
 
 After Round 1, if squad slots remain, the auctioneer can search and select unsold players for Round 2 or end the auction. Only selected players return, in their original order and at their original base prices.
 
+### Import scores
+
+Sign in as an administrator and open /admin > Import scores. Download the template
+and player IDs from the dashboard. Upload one complete match per JSON file (up
+to 80 players and 500 KB). Use playerId or a unique active player name. If both
+are present they must match. Example with a name from your player list:
+
+```json
+{
+  "title": "Team A vs Team B",
+  "playedOn": "2027-04-01",
+  "performances": [
+    {"name": "Player name", "stats": {"runs": 50, "balls_faced": 32, "fours": 5, "sixes": 2, "dismissed": 1}}
+  ]
+}
+```
+
+Supply non-negative integer counts. Use dismissed 1 for out and 0 for not out.
+Other inputs include wickets, balls_bowled, runs_conceded, maidens, wides,
+no_balls, catches, stumpings and run_outs. Bonuses are calculated automatically.
+Review the preview and select Publish points. For corrections use the same title
+and date, include every original player and review Replace match scores.
+Omitted statistics on a player are cleared. Published scores apply across rooms.
+
+To enable Fetch scorecard, configure CRICKETDATA_API_KEY and CRICKETDATA_SERIES_ID
+on the server and restart or redeploy. Enter a CricketData match UUID in the
+dashboard. The key stays on the server. Dashboard publishing counts as a manual
+edit and stops the optional worker from overwriting that match.
+
 ## T20 fantasy scoring and optional live feed
 
 The base preset expands to 26 rules at read time. Saving the rules

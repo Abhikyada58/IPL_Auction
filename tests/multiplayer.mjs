@@ -70,7 +70,10 @@ async function query(sql,args=[]){
  if(sql.includes('as sampled'))return room && (room.members[uid]||room.phase==='bidding')?rows({sampled:new Date(),snapshot:version===room.version?null:room}):rows()
  if(sql.includes('as now'))return rows({now:new Date()})
  if(sql.includes('deadline <='))return rows(...[...rooms.values()].filter(r=>r.deadline && r.deadline<=Date.now()).map(({code})=>({code})))
- if(sql.includes('pool_order'))return rows(...[1,2,3].map(i=>({id:String(i),name:'Player '+i,base:200,role:'Batter',franchise:['CSK','KKR','MI'][i-1]})))
+ if(sql.includes('insert into public.fantasy_matches'))return rows({})
+ if(sql.includes('select id,name from public.auction_players where active'))return rows({id:'1',name:'Player 1'})
+ if(sql.includes('select p."playerId",coalesce(sum'))return rows({playerId:'1',points:60})
+ if(sql.includes('pool_order'))return rows(...[1,2,3].map(i=>({id:String(i),name:'Player '+i,active:true,base:200,role:'Batter',franchise:['CSK','KKR','MI'][i-1]})))
  return rows()
 }
 let lock=Promise.resolve()
@@ -382,6 +385,29 @@ try {
     assert.equal(new Set(angles).size,9)
     assert.equal(angles.at(-1),'0')
   }
+ }else if(process.argv.includes('--score-import')){
+  delete process.env.CRICKETDATA_API_KEY
+  adminSession=true
+  const admin=await browser(2)
+  await admin.cmd('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true})
+  await admin.cmd('Page.navigate',{url:base+'/admin'})
+  await until(()=>admin.run('!!document.querySelector(".score-import input[type=file]")'))
+  assert(await admin.run('document.querySelector(".score-import input[placeholder]").disabled'))
+  const upload=content=>admin.run(`(()=>{
+    const input=document.querySelector('.score-import input[type=file]')
+    const transfer=new DataTransfer()
+    transfer.items.add(new File([${JSON.stringify(content)}],'match.json',{type:'application/json'}))
+    input.files=transfer.files
+    input.dispatchEvent(new Event('change',{bubbles:true}))
+  })()`)
+  await upload('broken')
+  await until(()=>admin.run('!!document.querySelector(".score-import [role=alert]")'))
+  await upload(JSON.stringify({title:'Demo',playedOn:'2027-04-01',performances:[{playerId:'1',stats:{runs:50}}]}))
+  await until(()=>admin.run('document.querySelector(".score-import .player-score-value")?.textContent==="60"'))
+  assert(await admin.run('document.documentElement.scrollWidth<=innerWidth'))
+  await admin.run('document.querySelector(".score-import .primary").click()')
+  await until(()=>admin.run('document.body.innerText.includes("Match published")'))
+  console.log('PASS mobile JSON upload, error, points preview, publishing and disabled API')
  }else if(process.argv.includes('--live-match')){
   const user=await browser(1)
   const path=base+'/api/fantasy/admin/live-auctions'
