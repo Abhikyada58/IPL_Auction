@@ -19,7 +19,7 @@ let committedAt=0
 const phases=[]
 const rooms=new Map(), bids=new Set()
 const rows=(...rows)=>({rows,rowCount:rows.length})
-async function query(sql,args=[]){
+async function query(sql,args=[],sampledAt){
  const [code,uid,version]=args
  const room=structuredClone(rooms.get(code))
  if(sql.includes('insert into public.live_auctions')){
@@ -63,16 +63,19 @@ async function query(sql,args=[]){
    return rows({})
  }
  if(sql.includes('insert into public.auction_rooms')||sql.includes('update public.auction_rooms')) {
-   if(room?.phase!==uid.phase && uid.phase!=='waiting') phases.push([uid.index,uid.phase,Date.now()])
+   if(room?.phase!==uid.phase && uid.phase!=='waiting') phases.push([uid.index,uid.phase,sampledAt ?? Date.now()])
    rooms.set(code,JSON.parse(JSON.stringify(uid)));return rows({})
  }
  if(sql.includes('for update'))return room?rows({state:room,sampled:new Date()}):rows()
- if(sql.includes('as sampled'))return room && (room.members[uid]||room.phase==='bidding')?rows({sampled:new Date(),snapshot:version===room.version?null:room}):rows()
+ if(sql.includes('as sampled'))return room && (room.members[uid]||!['waiting','ready','complete'].includes(room.phase))?rows({sampled:new Date(),snapshot:version===room.version?null:room}):rows()
  if(sql.includes('as now'))return rows({now:new Date()})
  if(sql.includes('deadline <='))return rows(...[...rooms.values()].filter(r=>r.deadline && r.deadline<=Date.now()).map(({code})=>({code})))
  if(sql.includes('insert into public.fantasy_matches'))return rows({})
  if(sql.includes('select id,name from public.auction_players where active'))return rows({id:'1',name:'Player 1'})
  if(sql.includes('select p."playerId",coalesce(sum'))return rows({playerId:'1',points:60})
+ if(sql.includes('pool_order') && sql.includes('where active order by pool_order') && process.argv.length===2)
+   return rows(...[['cb-9249-1413','Virat Kohli'],['cb-9249-576','Rohit Sharma'],['cb-9249-11808','Shubman Gill']]
+     .map(([id,name])=>({id,name,nationality:'India',role:'Batter',base:200})))
  if(sql.includes('pool_order'))return rows(...[1,2,3].map(i=>({id:String(i),name:'Player '+i,active:true,base:200,role:'Batter',franchise:['CSK','KKR','MI'][i-1]})))
  return rows()
 }
@@ -83,7 +86,7 @@ pg.Pool.prototype.connect=async function(){
  let release
  lock=new Promise(resolve=>release=resolve)
  await previous
- let reserved
+ let reserved, sampledAt
  return {release,async query(sql,args){
    if(sql.includes('auction_bid_requests')){
      if(busyBid){busyBid=false;throw new Error('(EMAXCONNSESSION) max clients reached in session mode')}
@@ -95,7 +98,10 @@ pg.Pool.prototype.connect=async function(){
      return locked
    }
    if(sql==='commit' && reserved){committedAt=Date.now();bids.add(reserved)}
-   return query(sql,args)
+   const result=await query(sql,args,sampledAt)
+   // Match the locked timestamp used to calculate deadlines, before the write.
+   if(sql.includes('for update'))sampledAt=result.rows[0]?.sampled?.getTime()
+   return result
  }}
 }
 process.env.AUCTION_BIND_HOST='127.0.0.1'
@@ -696,6 +702,17 @@ try {
  await hostClick('Pause')
  await until(()=>room().phase==='paused')
  await until(()=>b.run('!document.querySelector(".bid-options button:enabled")'))
+ if(process.argv.length===2){
+   for(const page of [a,d]){
+     await page.run('document.querySelector(".key-trigger").click()')
+     await until(()=>page.run('document.querySelectorAll(".key-watch li").length===2'))
+   }
+   const listed='Array.from(document.querySelectorAll(".key-watch li strong"),el=>el.textContent)'
+   const names=await a.run(listed)
+   assert.deepEqual(names,await d.run(listed))
+   assert.deepEqual(names.sort(),room().pool.slice(1).map(p=>p.name).sort())
+   await a.run('document.querySelector(".key-watch button").click()')
+ }
  const frozen=await timers()
  await sleep(1100)
  assert.deepEqual(await timers(),frozen)
@@ -753,6 +770,11 @@ try {
    console.log('PASS three fresh countdowns for lot',index+1)
  }
  await fresh(1)
+ if(process.argv.length===2){
+   await until(()=>d.run('document.querySelectorAll(".key-watch li").length===1'))
+   assert.equal(await d.run('document.querySelector(".key-watch li strong").textContent'),room().pool[2].name)
+   console.log('PASS key players consistent for host and spectator, refreshed on next lot')
+ }
  const secondDeadline=rooms.get(code).deadline
  await call('Target.closeTarget',{targetId:c.targetId})
  abc[2]=await browser(3,{browserContextId:c.browserContextId,code})

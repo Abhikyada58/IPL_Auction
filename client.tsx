@@ -1,3 +1,4 @@
+import { KeyPlayersPanel } from './key-players-panel'
 import { JerseyAvatar } from './jersey-avatar'
 import { LiveMatches, type LiveMatch } from './live-matches'
 import { ThemeToggle } from './components/ui/theme-toggle'
@@ -835,6 +836,7 @@ function App() {
             <div className="auction-header"><p className="eyebrow">
               {room.roundTwoStart == null ? 'Round 1' : 'Round 2 · Unsold players'} · LOT {room.index + 1 - (room.roundTwoStart ?? 0)} / {room.pool.length - (room.roundTwoStart ?? 0)}
             </p>
+              <KeyPlayersPanel key={room.code} room={room} seconds={seconds}/>
               <span className="live-state" data-live={room.phase === 'bidding' && seconds>0}>{room.bidSeconds ?? bidTimer.default}s per player · {room.phase === 'bidding' ? (seconds ? 'Live bidding' : 'Closed') : room.phase.toUpperCase()}</span></div>
             {player && <PlayerCard key={player.id} player={player} rules={rules} revision={fantasyRevision}/>}
             {player && (room.phase==='sold' || room.phase==='unsold') &&

@@ -328,3 +328,12 @@ form,.panel,.stage,.admin-metrics div,.room-banner,.cinema :is(.modes article,.f
 .score-import input { max-width:100%; min-width:0; }
 .score-import .player-score-table { max-height:55vh; overflow:auto; }
 .score-import .player-score-table td:last-child { white-space:normal; min-width:200px; }
+
+.auction-header .key-trigger { font-size:.85rem; padding:.5rem .8rem; }
+.key-watch { display:grid; gap:10px; min-width:0; }
+.key-watch p, .key-watch ul { margin:0; }
+.key-current { display:flex; justify-content:space-between; gap:10px; padding:10px; background:var(--deep); border-radius:8px; }
+.key-current span { white-space:nowrap; font-weight:800; text-transform:capitalize; font-variant-numeric:tabular-nums; }
+.key-watch ul { list-style:none; padding:0; max-height:38dvh; overflow:auto; overscroll-behavior:contain; }
+.key-watch li { display:grid; gap:4px; padding:10px 0; border-top:1px solid var(--line); }
+.key-watch li span { font-size:.8rem; font-variant-numeric:tabular-nums; }
