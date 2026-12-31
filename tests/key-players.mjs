@@ -4,13 +4,13 @@ import {history} from '../ipl-history.ts'
 import {startUnsoldRound} from '../auction.ts'
 
 const roster = Object.entries(keyPlayers).map(([id,name])=>({id,name}))
-assert.equal(roster.length,40)
-for (const p of roster) assert.ok(history[p.name.toLowerCase()],p.name)
+assert.equal(roster.length,60)
+assert.deepEqual(roster.filter(p=>!history[p.name.toLowerCase()]).map(p=>p.name),['Ben Stokes'])
 const room = {code:'AB1234',phase:'bidding',index:0,teams:{MI:{squad:[]}},members:{a:{team:'MI'}},
   pool:[...roster,{id:'other',name:roster[0].name}]}
 const ids = r=>upcomingKeyPlayers(r).map(({player})=>player.id)
 const order = ids(room)
-assert.equal(order.length,39)
+assert.equal(order.length,59)
 assert.deepEqual(ids(structuredClone(room)),order)
 assert.notDeepEqual(ids({...room,code:'CD5678'}),order)
 assert.deepEqual(ids({...room,pool:[roster[0],...room.pool.slice(1).reverse()]}),order)
@@ -26,4 +26,4 @@ room.index++
 assert.deepEqual(ids(room),[roster[2].id])
 room.phase = 'complete'
 assert.deepEqual(ids(room),[])
-console.log('PASS 40 records, stable room shuffle, ownership, current lot and selected Round 2 players')
+console.log('PASS 60 picks, stable room shuffle, ownership, current lot and selected Round 2 players')

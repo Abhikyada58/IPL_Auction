@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "npm run typecheck && node --import tsx tests/unsold-round.mjs && node --import tsx tests/key-players.mjs && npm run build && node --import tsx tests/multiplayer.mjs --score-import && node --import tsx tests/multiplayer.mjs --navigation && node --import tsx tests/multiplayer.mjs && node --import tsx tests/multiplayer.mjs --late-bid",
+    "test": "npm run typecheck && node --import tsx tests/unsold-round.mjs && node --import tsx tests/key-players.mjs && npm run build && node --import tsx tests/multiplayer.mjs --key-players && node --import tsx tests/multiplayer.mjs --score-import && node --import tsx tests/multiplayer.mjs --navigation && node --import tsx tests/multiplayer.mjs && node --import tsx tests/multiplayer.mjs --late-bid",
     "fantasy:sync": "tsx sync-fantasy.ts",
     "dev": "tsx start.ts",
     "build": "vite build",

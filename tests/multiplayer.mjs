@@ -314,6 +314,37 @@ try {
     await until(()=>run('document.documentElement.dataset.jersey==="RCB" && document.documentElement.dataset.theme==="dark"'))
   }
   console.log('PASS all jersey palettes and dark mode persistence')
+ }else if(process.argv.includes('--key-players')){
+  const {cmd,run,send}=await browser(1)
+  const {data:{code}}=await send('create',{name:'Key test',manager:'Host',limit:2,budget:500})
+  const room=rooms.get(code)
+  const {keyPlayers}=await import('../key-players.ts')
+  const {readFileSync}=await import('node:fs')
+  const lines=readFileSync('Key-Players.csv','utf8').trim().split('\n').slice(1)
+  room.pool=[{id:'current',name:'Current',role:'Batter',base:100},...lines.map(line=>{
+    const [name,nationality,role]=line.split(',')
+    const [id]=Object.entries(keyPlayers).find(([,n])=>n===name)
+    return {name,nationality,role,id,base:100}
+  })]
+  room.phase='paused'
+  room.remainingMs=5000
+  await cmd('Emulation.setDeviceMetricsOverride',{width:360,height:780,deviceScaleFactor:1,mobile:true})
+  await cmd('Page.navigate',{url:base+'/teams/'+code+'/auction'})
+  await until(()=>run('!!document.querySelector(".key-trigger")'))
+  await run('document.querySelector(".key-trigger").click()')
+  await until(()=>run('document.querySelectorAll(".key-groups li").length===60'))
+  assert.deepEqual(await run('[...document.querySelectorAll(".key-groups h3")].map(el=>el.textContent)'),
+    ['Batsmen (17)','Wicketkeepers (12)','All-rounders (16)','Bowlers (15)'])
+  assert(await run('document.querySelector(".cv-modal").scrollWidth<=document.querySelector(".cv-modal").clientWidth'))
+  await run('document.querySelector(".key-filters input").click()')
+  await until(()=>run('!document.querySelector(".key-groups").textContent.includes("India")'))
+  const select=role=>run('(()=>{const el=document.querySelector(".key-filters select");el.value='+JSON.stringify(role)+';el.dispatchEvent(new Event("change",{bubbles:true}))})()')
+  await select('Batsmen')
+  await until(()=>run('document.querySelectorAll(".key-groups li").length===7'))
+  await select('All-rounders')
+  await until(()=>run('document.querySelector(".key-groups").textContent.includes("Ben Stokes")'))
+  assert(await run('document.querySelector(".key-groups").textContent.includes("stats unavailable")'))
+  console.log('PASS mobile category counts, overseas batters and Stokes fallback')
  }else if(process.argv.includes('--roster')){
   const {cmd,run,send}=await browser(1)
   const {data:{code}}=await send('create',{name:'Roster test',manager:'Host',limit:2,budget:500})

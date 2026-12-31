@@ -26,7 +26,7 @@ Player profiles support nationality and an optional HTTPS photograph URL in the 
 
 During live bidding, Skip Player passes on that lot for the current manager. The manager who placed the highest bid cannot skip while it leads. A lot sells early when no eligible manager can outbid the leader, or closes unsold when everyone passes without a bid. Skips reset when the next lot opens.
 
-During bidding, **Key Players** lists upcoming picks in a stable shuffle for each room. The current lot and squad members are excluded. The [40-player shortlist](Key-Players.csv) combines name recognition with IPL 2024-26 performances from [Cricsheet](https://cricsheet.org/downloads/ipl_json.zip) under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/). Stats exclude super overs.
+During bidding, **Key Players** lists upcoming picks in a stable shuffle for each room. The current lot and squad members are excluded. The [60-player shortlist](Key-Players.csv) combines name recognition with IPL 2024-26 performances from [Cricsheet](https://cricsheet.org/downloads/ipl_json.zip) under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/). Stats exclude super overs. Ben Stokes is a name-recognition pick without a record in this dataset. Filter by role or choose Overseas only to see players from outside India.
 
 After Round 1, if squad slots remain, the auctioneer can search and select unsold players for Round 2 or end the auction. Only selected players return, in their original order and at their original base prices.
 

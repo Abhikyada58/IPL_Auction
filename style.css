@@ -334,6 +334,11 @@ form,.panel,.stage,.admin-metrics div,.room-banner,.cinema :is(.modes article,.f
 .key-watch p, .key-watch ul { margin:0; }
 .key-current { display:flex; justify-content:space-between; gap:10px; padding:10px; background:var(--deep); border-radius:8px; }
 .key-current span { white-space:nowrap; font-weight:800; text-transform:capitalize; font-variant-numeric:tabular-nums; }
-.key-watch ul { list-style:none; padding:0; max-height:38dvh; overflow:auto; overscroll-behavior:contain; }
+.key-filters, .key-filters label { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0; }
+.key-filters select { flex:1; padding:8px; background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:8px; font:inherit; font-size:.86rem; }
+.key-filters input[type=checkbox] { width:18px; height:18px; min-height:0; margin:0; }
+.key-watch ul { list-style:none; padding:0; }
+.key-groups h3 { position:sticky; top:0; margin:0; padding:8px; background:var(--deep); font-size:.95rem; }
+.key-groups { max-height:34dvh; overflow:auto; overscroll-behavior:contain; }
 .key-watch li { display:grid; gap:4px; padding:10px 0; border-top:1px solid var(--line); }
 .key-watch li span { font-size:.8rem; font-variant-numeric:tabular-nums; }

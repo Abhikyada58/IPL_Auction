@@ -1,41 +1,61 @@
 Player,Country or team,Role,IPL matches 2024-26,Runs,Wickets,Catches
-Virat Kohli,India,Batter,46,2073,0,20
-Rohit Sharma,India,Batter,38,1118,0,4
-Shubman Gill,India,Batter,43,1808,0,21
-Sai Sudharsan,India,Batter,44,2008,0,11
-Suryakumar Yadav,India,Batter,40,1332,0,13
-Yashasvi Jaiswal,India,Batter,45,1421,0,18
-Shreyas Iyer,India,Batter,46,1453,0,25
-Ruturaj Gaikwad,India,Batter,33,1042,0,13
-Vaibhav Sooryavanshi,India,Batter,23,1028,0,2
-Rajat Patidar,India,Batter,45,1208,0,15
 Abhishek Sharma,India,All-rounder,45,1486,2,25
-KL Rahul,India,Wicketkeeper,42,1652,0,20
-Sanju Samson,India,Wicketkeeper,38,1293,0,14
-Rishabh Pant,India,Wicketkeeper,41,1027,0,26
+Axar Patel,India,All-rounder,41,671,27,22
+Ben Stokes,England,All-rounder,N/A,N/A,N/A,N/A
+Cameron Green,Australia,All-rounder,27,577,17,13
+Cooper Connolly,Australia,All-rounder,14,491,0,4
+Glenn Phillips,New Zealand,All-rounder,6,67,0,8
+Hardik Pandya,India,All-rounder,39,646,29,9
+Marcus Stoinis,Australia,All-rounder,41,764,7,6
+Rachin Ravindra,New Zealand,All-rounder,18,413,0,10
+Rashid Khan,Afghanistan,All-rounder,44,192,40,16
+Ravindra Jadeja,India,All-rounder,42,834,28,13
+Romario Shepherd,West Indies,All-rounder,29,210,14,7
+Sam Curran,England,All-rounder,18,384,17,10
+Sherfane Rutherford,West Indies,All-rounder,21,414,0,2
+Sunil Narine,West Indies,All-rounder,39,774,44,12
+Will Jacks,England,All-rounder,28,602,10,11
+Aiden Markram,South Africa,Batter,36,896,4,20
+David Miller,South Africa,Batter,31,574,0,17
+Dewald Brevis,South Africa,Batter,20,445,0,19
+Finn Allen,New Zealand,Batter,11,349,0,1
+Rajat Patidar,India,Batter,45,1208,0,15
+Rohit Sharma,India,Batter,38,1118,0,4
+Rovman Powell,West Indies,Batter,22,298,0,15
+Ruturaj Gaikwad,India,Batter,33,1042,0,13
+Sai Sudharsan,India,Batter,44,2008,0,11
+Shimron Hetmyer,West Indies,Batter,34,430,0,22
+Shreyas Iyer,India,Batter,46,1453,0,25
+Shubman Gill,India,Batter,43,1808,0,21
+Suryakumar Yadav,India,Batter,40,1332,0,13
+Tim David,Australia,Batter,41,733,0,16
+Vaibhav Sooryavanshi,India,Batter,23,1028,0,2
+Virat Kohli,India,Batter,46,2073,0,20
+Yashasvi Jaiswal,India,Batter,45,1421,0,18
+Arshdeep Singh,India,Bowler,46,7,54,9
+Bhuvneshwar Kumar,India,Bowler,46,71,56,7
+Jasprit Bumrah,India,Bowler,38,19,42,4
+Jofra Archer,England,Bowler,28,127,36,9
+Josh Hazlewood,Australia,Bowler,25,0,37,7
+Kagiso Rabada,South Africa,Bowler,32,76,42,10
+Kuldeep Yadav,India,Bowler,38,74,41,3
+Matheesha Pathirana,Sri Lanka,Bowler,19,0,26,4
+Mohammed Siraj,India,Bowler,46,20,50,12
+Noor Ahmad,Afghanistan,Bowler,38,23,45,11
+Pat Cummins,Australia,Bowler,38,263,42,14
+Prasidh Krishna,India,Bowler,27,6,41,9
+Trent Boult,New Zealand,Bowler,36,24,40,6
+Varun Chakaravarthy,India,Bowler,38,6,49,7
+Yuzvendra Chahal,India,Bowler,44,0,46,9
+Heinrich Klaasen,South Africa,Wicketkeeper,45,1590,0,28
 Ishan Kishan,India,Wicketkeeper,43,1276,0,25
 Jos Buttler,England,Wicketkeeper,42,1423,0,36
-Heinrich Klaasen,South Africa,Wicketkeeper,45,1590,0,28
+Josh Inglis,Australia,Wicketkeeper,17,544,0,10
+KL Rahul,India,Wicketkeeper,42,1652,0,20
 Nicholas Pooran,West Indies,Wicketkeeper,42,1257,0,20
 Philip Salt,England,Wicketkeeper,31,1040,0,27
-Hardik Pandya,India,All-rounder,39,646,29,9
-Ravindra Jadeja,India,All-rounder,42,834,28,13
-Axar Patel,India,All-rounder,41,671,27,22
-Sunil Narine,West Indies,All-rounder,39,774,44,12
-Cameron Green,Australia,All-rounder,27,577,17,13
-Pat Cummins,Australia,Bowler,38,263,42,14
-Rashid Khan,Afghanistan,All-rounder,44,192,40,16
-Jasprit Bumrah,India,Bowler,38,19,42,4
-Arshdeep Singh,India,Bowler,46,7,54,9
-Mohammed Siraj,India,Bowler,46,20,50,12
-Bhuvneshwar Kumar,India,Bowler,46,71,56,7
-Yuzvendra Chahal,India,Bowler,44,0,46,9
-Kuldeep Yadav,India,Bowler,38,74,41,3
-Varun Chakaravarthy,India,Bowler,38,6,49,7
-Josh Hazlewood,Australia,Bowler,25,0,37,7
-Trent Boult,New Zealand,Bowler,36,24,40,6
-Kagiso Rabada,South Africa,Bowler,32,76,42,10
-Jofra Archer,England,Bowler,28,127,36,9
-Noor Ahmad,Afghanistan,Bowler,38,23,45,11
-Matheesha Pathirana,Sri Lanka,Bowler,19,0,26,4
-Prasidh Krishna,India,Bowler,27,6,41,9
+Quinton de Kock,South Africa,Wicketkeeper,22,534,0,8
+Rishabh Pant,India,Wicketkeeper,41,1027,0,26
+Ryan Rickelton,South Africa,Wicketkeeper,26,836,0,20
+Sanju Samson,India,Wicketkeeper,38,1293,0,14
+Tristan Stubbs,South Africa,Wicketkeeper,43,953,3,24
