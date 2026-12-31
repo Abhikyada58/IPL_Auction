@@ -186,11 +186,23 @@ async function commitRoom(code: string, apply: Mutation, bid?: BidKey) {
 
 // Settle early under the same room lock used for timer expiry.
 function settleUncontestedLot(room: Room, now: number) {
-  if (room.phase !== 'bidding' || (!room.bid && !room.skipped?.length)) return
-  const challenger = Object.entries(room.members).some(([id, member]) =>
-    member.team && member.team !== room.bid?.team && !member.exited &&
-    !room.skipped?.includes(id) && !squadFull(room, member.team) &&
-    (room.teams[member.team]?.purse ?? 0) >= nextBid(room, bidIncrements[0]))
+  if (room.phase !== 'bidding') return
+  const minimum = nextBid(room, bidIncrements[0])
+  let challenger = false
+  // Visit every manager, even after finding a team that can still bid.
+  for (const [id, member] of Object.entries(room.members)) {
+    const team = member.team
+    if (!team || team === room.bid?.team || member.exited ||
+        squadFull(room, team) || room.skipped?.includes(id)) continue
+    if ((room.teams[team]?.purse ?? 0) >= minimum) {
+      challenger = true
+    } else {
+      room.skipped ??= []
+      room.skipped.push(id)
+      room.budgetSkipped ??= []
+      room.budgetSkipped.push(id)
+    }
+  }
   if (challenger) return
   room.phase = 'closed'
   const error = decide(room, room.bid ? 'sold' : 'unsold', now)

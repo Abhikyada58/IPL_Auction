@@ -24,7 +24,7 @@ The player pool includes every active player when an auction starts. Removing a 
 
 Player profiles support nationality and an optional HTTPS photograph URL in the Admin Panel. Live cards show statistics from published matches. Leaderboard arrows compare each franchise's current rank with its rank before the latest published match, ordered by match date.
 
-During live bidding, Skip Player passes on that lot for the current manager. The manager who placed the highest bid cannot skip while it leads. A lot sells early when no eligible manager can outbid the leader, or closes unsold when everyone passes without a bid. Skips reset when the next lot opens.
+During live bidding, Skip Player passes on that lot for the current manager. The manager who placed the highest bid cannot skip while it leads. A lot sells early when no eligible manager can outbid the leader, or closes unsold when everyone passes without a bid. The server automatically skips a team when the minimum opening or next bid exceeds its remaining purse. A team can bid its exact balance. Skips reset when the next lot opens.
 
 During bidding, **Key Players** lists upcoming picks in a stable shuffle for each room. The current lot and squad members are excluded. The [60-player shortlist](Key-Players.csv) combines name recognition with IPL 2024-26 performances from [Cricsheet](https://cricsheet.org/downloads/ipl_json.zip) under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/). Stats exclude super overs. Ben Stokes is a name-recognition pick without a record in this dataset. Filter by role or choose Overseas only to see players from outside India.
 

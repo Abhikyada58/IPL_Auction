@@ -123,7 +123,8 @@ if(process.argv.includes('--avatar')){
 }
 if(process.argv.includes('--skip')){
  const {io}=await import('socket.io-client')
- const [a,b,c]=[1,2,3].map(i=>io(base,{forceNew:true,extraHeaders:{Cookie:'cricverse_session='+String(i).repeat(64)}}))
+ const clients=()=>[1,2,3].map(i=>io(base,{forceNew:true,extraHeaders:{Cookie:'cricverse_session='+String(i).repeat(64)}}))
+ const [a,b,c]=clients()
  const send=async(s,event,data)=>{
    const result=await s.timeout(5000).emitWithAck(event,data)
    assert.ifError(result.error)
@@ -141,6 +142,49 @@ if(process.argv.includes('--skip')){
    assert.ok((await a.timeout(5000).emitWithAck('create',{...settings,...invalid})).error)
  }
  console.log('PASS crore purse conversion and validation')
+ {
+   const [a,b,c]=clients()
+   {
+     const {code}=await send(a,'create',{...settings,limit:3,budget:500})
+     const act=(s,type,extra={})=>send(s,'action',{code,type,...extra})
+     for(const s of [b,c])await act(s,'join',{name:'Guest'})
+     for(const s of [a,b,c])await act(s,'ready',{ready:true})
+     const room=()=>rooms.get(code)
+     room().teams.CSK.purse=300
+     room().teams.MI.purse=320
+     room().teams.RCB.purse=319
+     const {teams}=await act(a,'start')
+     const bid=(s,increase)=>act(s,'bid',{increase,id:crypto.randomUUID(),version:room().version})
+     const first=await bid(a,100)
+     assert.equal(first.phase,'bidding')
+     assert.deepEqual(first.skipped,[teams.RCB.captain])
+     assert.deepEqual(first.budgetSkipped,first.skipped)
+     const sale=await bid(b,20)
+     assert.equal(sale.phase,'sold')
+     assert.deepEqual(new Set(sale.skipped),new Set([teams.RCB.captain,teams.CSK.captain]))
+     assert.equal(sale.teams.MI.purse,0)
+     assert.equal(sale.teams.CSK.purse,300)
+     for(let i=0;i<60 && room().index===0;i++)await sleep(100)
+     assert.equal(room().index,1)
+     assert.deepEqual(room().skipped,[teams.MI.captain])
+     assert.deepEqual(room().budgetSkipped,room().skipped)
+     assert.equal((await bid(c,20)).phase,'bidding')
+     rooms.delete(code)
+     console.log('PASS budget skip, exact purse, outbid leader, opening price and next-lot reset')
+   }
+   {
+     const {code}=await send(a,'create',{...settings,budget:219})
+     const act=(s,type,extra={})=>send(s,'action',{code,type,...extra})
+     await act(b,'join',{name:'Guest'})
+     for(const s of [a,b])await act(s,'ready',{ready:true})
+     const result=await act(a,'start')
+     assert.equal(result.phase,'unsold')
+     assert.equal(result.skipped.length,2)
+     rooms.delete(code)
+     console.log('PASS unaffordable opening bid immediately closes unsold')
+   }
+   for(const socket of [a,b,c])socket.disconnect()
+ }
  for(const scenario of ['last opponent','skip first','three teams','all skip','exit before bid','exit after bid']){
    const players=scenario==='three teams'?[a,b,c]:[a,b]
    const {code}=await send(a,'create',{name:'Skip test',manager:'Host',limit:players.length,budgetCrore:5})
@@ -801,6 +845,9 @@ try {
    console.log('PASS three fresh countdowns for lot',index+1)
  }
  await fresh(1)
+ assert(await a.run('document.querySelector(".skip-controls button").disabled && document.querySelector(".skip-controls button").textContent==="Auto-skipped"'))
+ assert(await b.run('document.querySelector(".skip-controls span").textContent.includes("1/3 skipped")'))
+ console.log('PASS automatic skip visible to affected team and opponents')
  if(process.argv.length===2){
    await until(()=>d.run('document.querySelectorAll(".key-watch li").length===1'))
    assert.equal(await d.run('document.querySelector(".key-watch li strong").textContent'),room().pool[2].name)

@@ -16,6 +16,7 @@ export type Room = {
   squadLimit?: number;
   bidSeconds?: number;
   skipped?: string[];
+  budgetSkipped?: string[];
   highestBidder?: string;
   remainingMs?: number
   roundTwoStart?: number
@@ -167,6 +168,7 @@ export function advance(room: Room, now: number) {
       room.bid = null
       delete room.highestBidder
       delete room.skipped
+      delete room.budgetSkipped
       room.phase = room.index < room.pool.length ? 'bidding'
         : !allFull && room.roundTwoStart == null && unsoldLots(room).length ? 'selecting' : 'complete'
       room.deadline = room.phase === 'bidding' ? biddingDeadline(room,now) : null

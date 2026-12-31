@@ -461,6 +461,7 @@ function App() {
   }
 
   const hasSkipped = room?.skipped?.includes(uid) ?? false
+  const budgetSkip = room?.budgetSkipped?.includes(uid) ?? false
   const committedBid = room ? holdsHighestBid(room, uid) : false
   const full = room && squadFull(room, member?.team)
   const participantCount = room ? Object.entries(room.members).filter(([, manager]) =>
@@ -473,6 +474,7 @@ function App() {
     !member ? 'Watching live. Only registered teams can bid.' :
     !myTeam ? 'Join a team before bidding.' :
     full ? 'Your squad is full.' :
+    budgetSkip ? 'Automatically skipped. The next bid exceeds your remaining purse.' :
     hasSkipped ? 'You skipped this player.' :
     room?.bid && room.bid.team === member?.team ? 'Your team already leads.' :
     room && nextBid(room, bidIncrements[0]) > myTeam.purse ? 'Your remaining purse is too low for the next bid.' : ''
@@ -872,7 +874,7 @@ function App() {
               </div>}
               <div className="skip-controls">
                 <OriginButton type="button" disabled={pending || !ready || room.phase!=='bidding' || !seconds || !myTeam || full || hasSkipped || committedBid}
-                  onClick={() => action('skip', { lot: room.index })}>{hasSkipped ? 'Skipped' : 'Skip Player'}</OriginButton>
+                  onClick={() => action('skip', { lot: room.index })}>{budgetSkip ? 'Auto-skipped' : hasSkipped ? 'Skipped' : 'Skip Player'}</OriginButton>
                 <span role="status">{skipCount}/{participantCount} skipped{committedBid && ' · Your highest bid is committed'}</span>
               </div>
               {bidBlock && <p className="bid-status" role="status">{bidBlock}</p>}
