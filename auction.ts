@@ -22,7 +22,7 @@ export type Room = {
   results?: { lot:number; outcome:'sold'|'unsold'; team?:Franchise; price?:number; at:number }[]
   bidHistory?: { lot: number; team: Franchise; amount: number; at: number; bidder?:string }[];
   pool: Player[]; index: number; version: number;
-  phase: 'waiting' | 'ready' | 'bidding' | 'paused' | 'closed' | 'transition' | 'sold' | 'unsold' | 'complete';
+  phase: 'waiting' | 'ready' | 'bidding' | 'paused' | 'closed' | 'transition' | 'selecting' | 'sold' | 'unsold' | 'complete';
   deadline: number | null; bid: { team: Franchise; amount: number } | null;
 }
 
@@ -111,9 +111,37 @@ export function decide(room: Room, outcome: 'sold'|'unsold', now: number) {
   room.deadline = now + resultDurationMs
 }
 
+export function unsoldLots(room: Room) {
+  // Squad ownership also covers older rooms with incomplete results.
+  const sold = new Set(Object.values(room.teams).flatMap(team => team.squad.map(p => p.id)))
+  return room.pool.flatMap((player, lot) => sold.has(player.id) ? [] : [lot])
+}
+
+function allSquadsFull(room: Room) {
+  return Object.values(room.members).every(m => m.exited || squadFull(room,m.team))
+}
+
+export function startUnsoldRound(room: Room, lots: number[], now: number) {
+  if (room.phase !== 'selecting' || room.roundTwoStart != null) return 'Selection is closed.'
+  const selected = new Set(lots)
+  const eligible = unsoldLots(room).filter(lot => selected.has(lot))
+  if (eligible.length !== lots.length) return 'Choose each unsold player only once.'
+  if (!eligible.length || allSquadsFull(room)) {
+    room.phase = 'complete'
+    room.deadline = null
+    return
+  }
+  // Append in original order to preserve lot numbers in results and bid history.
+  room.roundTwoStart = room.pool.length
+  room.pool.push(...eligible.map(lot => room.pool[lot]))
+  room.phase = 'bidding'
+  room.deadline = biddingDeadline(room, now)
+}
+
 // Advance only one boundary per locked mutation, even after a long outage.
 export function advance(room: Room, now: number) {
-  if (isLiveAuction(room) && Object.values(room.members).every(member => member.exited)) {
+  if ((room.phase === 'selecting' && allSquadsFull(room)) ||
+      (isLiveAuction(room) && Object.values(room.members).every(member => member.exited))) {
     room.phase = 'complete'
     room.deadline = null
     delete room.remainingMs
@@ -134,23 +162,14 @@ export function advance(room: Room, now: number) {
       room.deadline = now + transitionMs
       break
     case 'transition': {
-      const allFull = Object.values(room.members).every(m => m.exited || squadFull(room,m.team))
-      if (!allFull && room.roundTwoStart == null && room.index + 1 === room.pool.length) {
-        // Append so result and bid history indexes still identify their original lots.
-        // Squad ownership also covers older auctions with incomplete result logs.
-        const sold = new Set(Object.values(room.teams).flatMap(team => team.squad.map(p => p.id)))
-        const unsold = room.pool.filter(player => !sold.has(player.id))
-        if (unsold.length) {
-          room.roundTwoStart = room.pool.length
-          room.pool.push(...unsold)
-        }
-      }
+      const allFull = allSquadsFull(room)
       room.index = allFull ? room.pool.length : room.index + 1
       room.bid = null
       delete room.highestBidder
       delete room.skipped
-      room.phase = room.index >= room.pool.length ? 'complete' : 'bidding'
-      room.deadline = room.phase === 'complete' ? null : biddingDeadline(room,now)
+      room.phase = room.index < room.pool.length ? 'bidding'
+        : !allFull && room.roundTwoStart == null && unsoldLots(room).length ? 'selecting' : 'complete'
+      room.deadline = room.phase === 'bidding' ? biddingDeadline(room,now) : null
       break
     }
     default: return false

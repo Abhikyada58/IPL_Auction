@@ -26,6 +26,8 @@ Player profiles support nationality and an optional HTTPS photograph URL in the 
 
 During live bidding, Skip Player passes on that lot for the current manager. The manager who placed the highest bid cannot skip while it leads. A lot sells early when no eligible manager can outbid the leader, or closes unsold when everyone passes without a bid. Skips reset when the next lot opens.
 
+After Round 1, if squad slots remain, the auctioneer can search and select unsold players for Round 2 or end the auction. Only selected players return, in their original order and at their original base prices.
+
 ## T20 fantasy scoring and optional live feed
 
 The base preset expands to 26 rules at read time. Saving the rules

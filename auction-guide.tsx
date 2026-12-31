@@ -37,7 +37,7 @@ export function AuctionGuide(){
           <li><strong>Bid within your purse</strong>Raise the base price or current bid by {bidIncrements.map(formatIncrement).join(', ')}. Your team cannot outbid itself.</li>
           <li><strong>Skip a player</strong>The highest bidder cannot skip. When the last eligible opponent skips, the highest bidder wins immediately. If everyone skips without a bid, the player goes unsold.</li>
           <li><strong>Win the bid</strong>Each bid resets the clock. At zero, the highest bidder wins automatically. Without a bid, the player goes unsold. Only a sale reduces the purse.</li>
-          <li><strong>Second round</strong>Unsold players return once at their original base price if squad slots remain. Teams keep their players and remaining purse.</li>
+          <li><strong>Second round</strong>If squad slots remain, the auctioneer can choose unsold players or end the auction. Only selected players return at their original base price. Teams keep their players and remaining purse.</li>
         </ol>
       </article>}
       {selected==='points' && <article>

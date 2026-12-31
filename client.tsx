@@ -8,7 +8,7 @@ import { LoadingIndicator, Modal, Toast, ConfirmAction } from './confirm-action'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { io, type Socket } from 'socket.io-client'
-import { formatIncrement, bidIncrements, bidTimer, squadFull, squadSize, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type BidIncrement, type Room } from './auction'
+import { unsoldLots, formatIncrement, bidIncrements, bidTimer, squadFull, squadSize, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type BidIncrement, type Room } from './auction'
 import { FranchisePicker } from './franchise-picker'
 import { AdminPanel, fantasyRequest, RoomStandings, Rules } from './fantasy-ui'
 import { groupByRole } from './squad-roles'
@@ -61,6 +61,44 @@ function SquadRoles({players}: {players: import('./auction').Purchase[]}) {
           <strong>{money(p.price)}</strong>
         </li>)}</ul>}
       </div>)}
+  </div>
+}
+
+function UnsoldPicker({room, disabled, submit}: {
+  room: Room; disabled: boolean; submit: (lots: number[]) => void
+}) {
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState<number[]>([])
+  const lots = unsoldLots(room)
+  const matches = lots.filter(lot => {
+    const {name, role} = room.pool[lot]
+    return (name+' '+role).toLowerCase().includes(search.trim().toLowerCase())
+  })
+  return <div className="unsold-picker">
+    <p className="eyebrow">Round 1 complete</p>
+    <h2>Choose unsold players</h2>
+    <p>Only selected players return for Round 2 at their original base price.</p>
+    <input type="search" aria-label="Search unsold players" placeholder="Search by name or role"
+      value={search} onChange={e=>setSearch(e.target.value)}/>
+    <strong>{selected.length} of {lots.length} selected</strong>
+    <div className="unsold-list">
+      {!matches.length && <p>No matching players.</p>}
+      {matches.map(lot => {
+        const player = room.pool[lot]
+        return <label key={lot}>
+          <input type="checkbox" checked={selected.includes(lot)} disabled={disabled}
+            onChange={e=>setSelected(e.target.checked ? [...selected,lot] : selected.filter(i=>i!==lot))}/>
+          <span>{player.name}<small>{player.role}</small></span>
+          <strong>{money(player.base)}</strong>
+        </label>
+      })}
+    </div>
+    <div className="controls">
+      <OriginButton className="unsold-start" disabled={disabled || !selected.length}
+        onClick={()=>submit(selected)}>Start Round 2 ({selected.length})</OriginButton>
+      <ConfirmAction label="End Auction" disabled={disabled} onConfirm={()=>submit([])}
+        message="End the auction without bringing back any unsold players?"/>
+    </div>
   </div>
 }
 
@@ -782,6 +820,14 @@ function App() {
       {!inLobby(room) && <Rules rules={rules}/>}
       {!inLobby(room) && room.phase !== 'complete' && <div className="grid auction">
         <section className="stage">
+          {room.phase === 'selecting' ? room.host === uid
+            ? <UnsoldPicker key={room.code} room={room} disabled={!ready || pending}
+                submit={lots=>action('startUnsold',{lots,version:room.version})}/>
+            : <div className="unsold-wait" role="status">
+                <h2>Round 1 complete</h2>
+                <p>The auctioneer is choosing unsold players for Round 2.</p>
+              </div>
+          : <>
             <div className="auction-header"><p className="eyebrow">
               {room.roundTwoStart == null ? 'Round 1' : 'Round 2 · Unsold players'} · LOT {room.index + 1 - (room.roundTwoStart ?? 0)} / {room.pool.length - (room.roundTwoStart ?? 0)}
             </p>
@@ -828,6 +874,7 @@ function App() {
               <strong>{room.phase==='transition' ? 'Moving on…' : room.phase.toUpperCase()}</strong>
               {room.phase==='sold' && room.bid && <span><TeamBadge team={room.bid.team} name={room.members[room.teams[room.bid.team]!.captain]?.teamName}/> {money(room.bid.amount)}</span>}
             </div>}
+          </>}
         </section>
         <section className="panel"><h2>Team Squads</h2>
           {room.results?.length ? <details className="lot-results"><summary>Lot results ({room.results?.length ?? 0})</summary>

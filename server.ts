@@ -9,7 +9,7 @@ import { installAuth } from './auth.js'
 import { fantasyApi } from './fantasy-api.js'
 import pg from 'pg'
 import { z } from 'zod'
-import { assignLobbyTeams, decide, advance, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type Room } from './auction.js'
+import { startUnsoldRound, assignLobbyTeams, decide, advance, biddingDeadline, bidIncrements, bidTimer, squadFull, squadSize, franchises, holdsHighestBid, inLobby, lobbyReady, isLiveAuction, nextBid, type Room } from './auction.js'
 
 const config = z.object({
   DATABASE_URL: z.string().min(1), PORT: z.coerce.number().default(3000)
@@ -51,6 +51,8 @@ const actions = z.discriminatedUnion('type', [
   z.object({ type: z.literal('team'), code: codeSchema, team: z.enum(franchises) }),
   z.object({ type: z.literal('ready'), code: codeSchema, ready: z.boolean() }),
   z.object({ type: z.literal('start'), code: codeSchema }),
+  z.object({ type: z.literal('startUnsold'), code: codeSchema, version: int(0, Number.MAX_SAFE_INTEGER),
+    lots: z.array(int(0, Number.MAX_SAFE_INTEGER)) }),
   ...(['pause','resume'] as const).map(type => z.object({
     type:z.literal(type), code:codeSchema, lot:int(0,Number.MAX_SAFE_INTEGER), version:int(0,Number.MAX_SAFE_INTEGER)
   })),
@@ -402,6 +404,13 @@ io.on('connection', socket => {
         return true
       }
       requireRule(member && !member.exited, 'Join the room before taking an auction action.')
+      if (action.type === 'startUnsold') {
+        requireRule(room.host === uid, 'Only the auctioneer can choose unsold players.')
+        requireRule(action.version === room.version, 'Auction changed. Review your selection.')
+        const error = startUnsoldRound(room, action.lots, now)
+        if (error) throw new RuleError(error)
+        return true
+      }
       if (action.type === 'pause' || action.type === 'resume') {
         requireRule(room.host === uid, 'Only the auctioneer can do this.')
         requireRule(action.version === room.version && action.lot === room.index, 'Auction changed. Check the current lot.')

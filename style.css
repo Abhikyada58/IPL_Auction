@@ -308,3 +308,16 @@ form,.panel,.stage,.admin-metrics div,.room-banner,.cinema :is(.modes article,.f
 .squad-roles ul { margin:0; padding:0; }
 .squad-roles li { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:1px solid var(--line); font-size:.9rem; overflow-wrap:anywhere; }
 .squad-roles li strong { white-space:nowrap; font-variant-numeric:tabular-nums; }
+
+.unsold-picker { display:grid; gap:12px; text-align:left; }
+.unsold-picker :is(h2,p) { margin:0; }
+.unsold-list { max-height:40vh; overflow:auto; }
+.unsold-list label {
+  grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px;
+  padding:12px; margin:0; cursor:pointer; border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent);
+}
+.unsold-list label:has(:checked) { background:color-mix(in srgb,var(--cyan) 14%,transparent); }
+.unsold-list input[type=checkbox] { width:20px; height:20px; min-height:0; margin:0; accent-color:var(--cyan); }
+.unsold-list span { overflow-wrap:anywhere; }
+.unsold-list small { display:block; margin-top:4px; }
+.unsold-picker .controls { display:flex; gap:10px; flex-wrap:wrap; }
